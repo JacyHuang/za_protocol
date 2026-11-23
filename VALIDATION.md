@@ -101,8 +101,10 @@ Hardware and other chip/compiler combinations are not claimed as tested.
 
 The component and product directories were already untracked in the SDK before
 this task. Existing unrelated modifications are retained. The protocol checkout is
-associated with https://github.com/JacyHuang/za_protocol.git. Initial commit/push
-and project submodule references are pending; no unrelated SDK files are staged.
+associated with https://github.com/JacyHuang/za_protocol.git. Its initial publication
+is authorized by the user. Luban-Lite records components/za_protocol as a submodule;
+the Windows host directory is not yet a Git parent repository, so its shared checkout
+remains independent. No unrelated SDK files are staged.
 
 ## UART-only migration - 2026-11-23
 

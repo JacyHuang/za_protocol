@@ -49,7 +49,8 @@ UART3、115200/8N1、FIFO2048、优先级12、栈4096和100ms残帧超时保持�
 该目录作为独立协议仓库。Windows 工程挂载在 shared/za_protocol，
 D21 工程挂载在 components/za_protocol。核心、服务、port、绑定、示例和测试一起管理。
 已指定远端 https://github.com/JacyHuang/za_protocol.git，两个工作目录使用相同源码。
-首次提交并推送后，项目再记录该提交作为子模块引用；不得把构建目录提交到协议仓库。
+Luban-Lite 通过 components/za_protocol 子模块记录提交；Windows 上位机的 shared/za_protocol
+为同一远端的独立 checkout，待上位机主目录纳入 Git 后再登记为子模块。构建目录不提交。
 
 子模块固定提交以保证复现。上游协议更新后，各项目显式更新到同一经过验证的提交，
 并提交各自的子模块指针；不会仅因远端有新提交而自动改变正在使用的固件。
