@@ -1,0 +1,5 @@
+from building import *
+cwd = GetCurrentDir()
+group = DefineGroup('ZA Luban UART', ['za_proto_port.c'],
+    depend=['RT_USING_SERIAL'], CPPPATH=[cwd + '/../../include'])
+Return('group')

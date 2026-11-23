@@ -1,0 +1,35 @@
+# Changes
+
+## 0.2.0 - 2026-11-23
+
+- Grouped public headers, functions, types and constants under za_proto/ZA_PROTO.
+- Classified state/TX APIs as za_proto_service_* and UART APIs as za_proto_port_*.
+- Namespaced the .NET bridge as za_proto_dotnet_* and updated its ABI to2.
+- Added root PROTOCOL.md converted from the latest DOCX, Chinese README and migration notes.
+- Preserved current wire format and retained za_common's different legacy protocol untouched.
+
+## 2026-11-23 - UART-only platform port
+
+- Replaced the combined RT-Thread layer with a pure C za_proto_port UART contract.
+- Added port/luban_lite for UART init/close/read/write/RX notification only.
+- Moved receiver scheduling, semaphores, state/TX locks and clock into lihang_meter.
+- Split core and selected-port SCons integration; kept UI/upgrade APIs and behavior.
+- Added independent UART tests and a regression of the actual project RX runtime.
+- Melis remains a future HAL integration; no placeholder port was added.
+
+## 2026-11-23 - desktop reuse and portability verification
+
+- Added optional fixed-width C ABI/.NET bindings without UI or chip dependencies.
+- Windows host calls the shared C codec for CRC, framing, TLVs and stream parsing.
+- Kept legacy portable entry points as forwarding adapters in the host project.
+- Verified MSVC/.NET x86/x64, freestanding RV32/RV64 compilation and sanitizer tests.
+- Recorded new-platform contracts and verification limits in PORTABILITY.md.
+
+## 0.1.0 - 2026-11-17
+
+- Extracted common C99 codec and33-key typed model from Windows portable code.
+- Added latched state, validity/age/change metadata, ordered button queue or callback.
+- Added no-heap service and unified TX sequence, short-write/error handling.
+- Added independent RT-Thread UART port with board-configuration preservation.
+- Kept lihang_meter UI mapping, trip business rules and USB upgrade in the product.
+- Added service and threaded RT-Thread mock regressions alongside codec vectors.

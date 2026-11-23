@@ -1,0 +1,150 @@
+# Integration validation - 2026-11-23
+
+Authority: /home/share/temp/luban-lite, target
+d21x_demo100-nor_rt-thread_lihang_meter_defconfig.
+
+## Passed software checks
+
+- Baseline:8 existing targeted CTests passed before extraction.
+- Independent component:4/4 CTests passed with ASan/UBSan, including15 codec
+  groups, state/event contracts, C++ header/C linkage and SDK-mocked
+  Luban UART-only port tests. Baremetal and Luban-Lite caller-owned-loop examples compile.
+- Product:55/55 PC CTests passed after the UART-only migration (54 existing plus
+  the actual project RX runtime test). The existing
+  33-key width fixtures were extended; protocol/UI/retained values/temperature/
+  cruise/trip reset/buttons/sound/projection/upgrade and UART scheduling checks
+  remain active. UI mapping/render code was not changed.
+- D21 source compilation passed through the project's normal m workflow.
+  The initial protocol CRC collision and iterator warnings were fixed;
+  the last build has no protocol compile error or new protocol warning.
+
+Commands executed:
+
+```sh
+cmake -S components/za_protocol -B components/za_protocol/build -DZA_SANITIZERS=ON
+cmake --build components/za_protocol/build -j4
+(cd components/za_protocol/build && ctest --output-on-failure)
+cmake -S packages/artinchip/lvgl-ui/aic_demo/lihang_meter/pc -B packages/artinchip/lvgl-ui/aic_demo/lihang_meter/pc/build
+cmake --build packages/artinchip/lvgl-ui/aic_demo/lihang_meter/pc/build -j4
+(cd packages/artinchip/lvgl-ui/aic_demo/lihang_meter/pc/build && ctest --output-on-failure -j4)
+bash -ic 'source tools/onestep.sh && lunch d21x_demo100-nor_rt-thread_lihang_meter_defconfig && eval m'
+```
+
+## Full firmware build and dependency integration: PASS
+
+The standard m workflow completed successfully again on 2026-11-23 after the
+UART-only migration and public API classification. The original full integration passed on 2026-11-17. The earlier
+missing zalink_auto_video_info_get dependency is resolved by the matching
+ZALink V2.0.0 header/archive from /home/share/temp/zalink_hicar. Its platform
+audio/AEC APIs use the paired ZABlue V2.6.3 header/archive built from
+/home/share/projects/btstack. Product audio remains disabled as before.
+
+Per the user's final choice, this SDK installs ZALink with
+ZALINK_WITH_HICAR=OFF: CarPlay and Android Auto are included; HiCar SDK/entry
+objects are excluded. Both ON and OFF library builds passed. OFF archive
+symbol checks and the final ELF confirm CarPlay/Auto/video getter presence
+and no HiCar backend dependency. The upstream build option defaults to ON.
+
+Build the installed ZALink configuration with:
+
+    cd /home/share/temp/zalink_hicar
+    ZALINK_WITH_HICAR=OFF LUBAN_SDK=/home/share/temp/luban-lite ./luban_d21.sh
+
+SDK tools/onestep.sh retains these two explicitly integrated archives when their
+adjacent *-source.txt markers exist, instead of checking out the old SDK binaries.
+The markers record source, build command, version and archive SHA-256.
+Always update each header/archive pair together.
+
+OS FIT: 9,238,528 bytes (about 8.81 MiB), within the unchanged 9,437,184-byte
+OS partition; 198,656 bytes remain. No partition/compression changes were made.
+Default firmware: 15,246,848 bytes, SHA-256
+0ba91b9b2a0743f5413b86e85e2baf3c51c5537901987b7adc6994b5993ef2b4.
+
+Original firmware output:
+
+    /home/share/temp/luban-lite/output/d21x_demo100-nor_rt-thread_lihang_meter/images/d21x_demo100_nor_v1.0.0.img
+
+Log in the default Ubuntu output:
+
+    output/d21x_demo100-nor_rt-thread_lihang_meter/protocol-extraction-build.log
+
+All 55 PC CTests passed; d21_usb_package_validation was repeated and passed
+against the newly generated 2026-11-23 default image. No firmware/ELF/MAP/BIN/static-library
+delivery copy has been created; normal downstream header/archive installation
+was required for integration. Actual UART/DMA, display, CarPlay/Auto connection
+and upgrade behavior still require board verification.
+
+## Source management
+
+2026-11-23 follow-up: the Windows host now uses this component at
+D:/project/za/za_protocol_tools/shared/za_protocol through the optional .NET
+binding. The old portable source entry forwards to it; C# CRC/framing/TLV/
+stream algorithms were removed. The host's UI, serial and file/upgrade business
+remain outside this component.
+
+Additional checks passed:
+
+- MSVC x86/x64: 15 codec groups, service contracts, C++ and baremetal compilation.
+- Real .NET x86/x64 processes: ABI, codec, split stream and GC lifetime.
+- Default Windows build and 75 host self-tests, all existing UI smoke flows,
+  plus an embedded-library x86 runtime test. Default EXE remains
+  D:/project/za/za_protocol_tools/dist/ZAProtocolTester.exe (V1.11).
+- Strict C99 freestanding RV32IMAC/ILP32 and RV64IMAC/LP64 syntax checks.
+- CMake with ZA_DOTNET_BINDING=ON and ZA_SANITIZERS=ON, including the native
+  shared bridge, plus 4/4 independent CTests.
+- SHA-256 equality of all 35 shared source/document/build files between the
+  Windows and Ubuntu component directories.
+
+The initial desktop-only step did not require a new D21 build. The subsequent
+UART-only migration did run the complete D21 m workflow, as recorded above.
+Hardware and other chip/compiler combinations are not claimed as tested.
+
+The component and product directories were already untracked in the SDK before
+this task. Existing unrelated modifications are retained. The protocol checkout is
+associated with https://github.com/JacyHuang/za_protocol.git. Initial commit/push
+and project submodule references are pending; no unrelated SDK files are staged.
+
+## UART-only migration - 2026-11-23
+
+- Removed the component's combined RT-Thread layer and its worker/locking API.
+- Added include/za_proto_port.h and port/luban_lite/za_proto_port.c: UART init/deinit,
+  read/write, RX notification and UART RX mode query only. The implementation
+  creates no thread, semaphore, mutex or clock and never calls feed/tick.
+- The actual lihang_meter za_dashboard_rtt.c owns RX priority12, stack4096,
+  time slice10,20ms periodic wake, state/TX locks, monotonic time and100ms timeout.
+- UART3,115200/8N1,FIFO2048,DMA/INT selection,BSP configuration, quiet logs,
+  complete-frame button/trip handling and unified upgrade TX are preserved.
+- Core and selected UART port SConscript files are included separately.
+- Independent 4/4 CTests and MSVC x86/x64 pass, including the UART-only mock
+  that provides no thread/mutex/semaphore APIs. The public UART header compiles
+  from C++ and the Luban integration example uses a caller-owned main loop.
+- Product 55/55 CTests pass. The new test compiles the actual product RX source
+  and checks failed initialization rollback, notification-to-worker handoff,
+  unlocked snapshot callbacks, same-frame trip actions, duplicate events,
+  residual-frame timeout, concurrent short TX and release/reopen.
+- Windows default build,75 self-tests,existing UI flows and embedded-library
+  x86 runtime checks pass; C# continues using the same unchanged codec/service.
+- The new D21 ELF contains za_proto_port_* and no former combined-runtime symbols.
+  Firmware remains at its original Ubuntu output; no delivery copies were made.
+- Current shared source set has35 files; Windows/Ubuntu parity is checked by SHA-256.
+  Melis remains unimplemented. No hardware serial/display/upgrade test is claimed.
+
+## API classification and document conversion - 2026-11-23
+
+- All public C symbols and constants use za_proto_* / ZA_PROTO_*; headers are
+  za_proto_codec.h, za_proto_service.h and za_proto_port.h. The C/.NET bridge
+  exports za_proto_dotnet_* and validates ABI 2. Wire bytes remain unchanged.
+- The actual za_common.h from /home/share/projects/btstack/za_prj/za_common
+  compiles with all three public headers in both inclusion orders. The existing
+  za_common source is unchanged; its older protocol format is not interchangeable.
+- PROTOCOL.md preserves all nonblank source paragraphs and table cells from the
+  DOCX, checked after whitespace/Markdown normalization (433 items). The merged
+  wire-layout table was explicitly restructured; all 33 vehicle KEYs are retained.
+  All 13 Markdown tables have consistent column counts.
+- New namespace: 4/4 independent ASan/UBSan CTests and 55/55 product CTests pass.
+  The standard D21 m build passes; package validation passes against its new image.
+- MSVC x86/x64 core/service/C++/UART mocks and real .NET processes pass. The host's
+  legacy portable C/C++ tests (15 groups), default build, 75 self-tests, UI flows
+  and embedded x86 runtime pass after updating the bindings and compatibility shim.
+- Existing za_dashboard_* UI entry points, CarPlay/Auto configuration and product
+  behavior are preserved. Hardware UART, display and projection are not tested.

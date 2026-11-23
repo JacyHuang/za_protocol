@@ -1,0 +1,105 @@
+#ifndef ZA_PROTO_SERVICE_H
+#define ZA_PROTO_SERVICE_H
+#include "za_proto_codec.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define ZA_PROTO_SERVICE_VERSION "0.2.0"
+#define ZA_PROTO_VEHICLE_KEY_COUNT 33u
+
+typedef void (*za_proto_sync_fn)(void *user);
+typedef uint32_t (*za_proto_now_fn)(void *user);
+/* Return bytes written, 0 for no progress, or a negative error. */
+typedef int (*za_proto_write_fn)(void *user, const uint8_t *bytes, size_t length);
+
+typedef struct
+{
+    za_proto_vehicle_t value; /* Accumulated raw values; present means ever received. */
+    uint64_t valid; /* Exact documented lengths; reserved values stay raw. */
+    uint64_t updated; /* Fields present in the last known vehicle frame. */
+    uint64_t changed; /* Value/length changes in that frame, not a consumer cursor. */
+    uint32_t revision;
+    uint32_t age_ms[ZA_PROTO_VEHICLE_KEY_COUNT]; /* UINT32_MAX until received. */
+    uint32_t vehicle_age_ms;
+} za_proto_vehicle_snapshot_t;
+
+typedef struct
+{
+    uint8_t frame_id, button, action, sequence;
+    uint32_t revision;
+} za_proto_event_t;
+typedef struct
+{
+    uint32_t frames, crc_errors, length_errors, encrypted_frames, timeouts;
+    uint32_t button_events, event_drops;
+    uint8_t last_frame_id;
+} za_proto_service_stats_t;
+
+typedef void (*za_proto_event_fn)(void *user, const za_proto_event_t *event);
+/* After whole-frame commit and unlock. frame/value pointers are borrowed only
+ * until return. May read snapshots; must not feed/tick/reinitialize recursively. */
+typedef void (*za_proto_observe_fn)(void *user, const za_proto_frame_t *frame);
+typedef struct
+{
+    uint8_t *rx_buffer;
+    size_t rx_capacity;
+    uint8_t *tx_buffer;
+    size_t tx_capacity;
+    za_proto_event_t *events;
+    size_t event_capacity;
+    uint32_t idle_timeout_ms; /* 0 disables residual-frame timeout. */
+    const za_proto_crypto_t *crypto;
+    za_proto_now_fn now_ms;
+    void *clock_user;
+    za_proto_sync_fn lock, unlock;
+    void *sync_user;
+    za_proto_sync_fn tx_lock, tx_unlock;
+    za_proto_write_fn write;
+    void *tx_user;
+    za_proto_event_fn on_event; /* Non-NULL selects callback instead of queue delivery. */
+    za_proto_observe_fn on_frame;
+    za_proto_error_fn on_error;
+    void *user;
+} za_proto_service_config_t;
+
+/* Caller-owned, no heap and no OS. One serialized RX owner per instance.
+ * Do not copy an initialized service. Configure/bind before starting RX;
+ * concurrent getters/poll/TX require the matching sync hooks. */
+typedef struct
+{
+    za_proto_parser_t parser;
+    za_proto_service_config_t config;
+    za_proto_vehicle_t vehicle;
+    za_proto_canbox_t canbox;
+    za_proto_service_stats_t stats;
+    uint64_t valid, updated, changed;
+    uint32_t revision, now_ms, last_rx_ms, last_vehicle_ms;
+    uint32_t received_at_ms[ZA_PROTO_VEHICLE_KEY_COUNT];
+    size_t event_head, event_count;
+    uint8_t sequence_valid, last_sequence, tx_id;
+} za_proto_service_t;
+
+za_proto_result_t za_proto_service_init(za_proto_service_t *service, const za_proto_service_config_t *config);
+za_proto_result_t za_proto_service_feed(za_proto_service_t *service, const uint8_t *bytes, size_t length, uint32_t now_ms);
+za_proto_result_t za_proto_service_tick(za_proto_service_t *service, uint32_t now_ms);
+za_proto_result_t za_proto_service_get_vehicle(const za_proto_service_t *service, za_proto_vehicle_snapshot_t *out);
+za_proto_result_t za_proto_service_get_canbox(const za_proto_service_t *service, za_proto_canbox_t *out);
+za_proto_result_t za_proto_service_get_stats(const za_proto_service_t *service, za_proto_service_stats_t *out);
+int za_proto_vehicle_field_ok(const za_proto_vehicle_snapshot_t *snapshot, uint8_t key);
+/* Optional product policy; no default expiration of latched values. */
+int za_proto_vehicle_field_fresh(const za_proto_vehicle_snapshot_t *snapshot, uint8_t key, uint32_t max_age_ms);
+za_proto_result_t za_proto_service_poll_event(za_proto_service_t *service, za_proto_event_t *out);
+/* All callers use this TX lane/ID. Synchronous success means all bytes written,
+ * not a device ACK. Buffers borrowed during this call. No implicit retry. */
+za_proto_result_t za_proto_service_send_items(za_proto_service_t *service, uint8_t command, const za_proto_item_t *items, size_t count);
+/* Port binding is startup-only. hooks must be paired, or both NULL. */
+za_proto_result_t za_proto_service_bind_sync(za_proto_service_t *service, za_proto_sync_fn lock, za_proto_sync_fn unlock, void *user);
+za_proto_result_t za_proto_service_bind_transport(za_proto_service_t *service, za_proto_write_fn write,
+    za_proto_sync_fn lock, za_proto_sync_fn unlock, void *user);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

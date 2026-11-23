@@ -1,0 +1,146 @@
+# ZA Protocol
+
+宙奥通用通信协议的独立 C99 实现，包含编解码、状态/事件服务、串口薄适配和 .NET 绑定。
+
+仓库：[JacyHuang/za_protocol](https://github.com/JacyHuang/za_protocol)
+
+## 协议文档
+
+**完整协议见根目录 [PROTOCOL.md](PROTOCOL.md)。** 内容从用户提供的 DOCX 整理，
+保留帧结构、33 项车辆 KEY、40 位位图、按键事件、MCU 升级和 CANBox 信息，
+包含源文档 SHA-256。协议来源与兼容约定见 [protocol/SOURCE.md](protocol/SOURCE.md)。
+
+帧结构：`5A 4F | ID8 | CMD8 | ENC8 | LEN16LE | {KEY8 LEN8 VALUE} | CRC16LE`。
+多字节整数按小端处理；128 字节不是解析上限。未定义的单位、符号、密钥或填充不猜测。
+
+## 接口分类与 za_common 的关系
+
+本库统一使用 **za_proto_** / **ZA_PROTO_** 命名空间，公共头文件名也使用同一前缀。
+这样能与现有 za_common 的 za_protocol.h、za_crc16、ZA_OK 和 GPIO 按键接口共存。
+
+| 类别 | 公共头文件 | 接口前缀及示例 |
+| --- | --- | --- |
+| 帧、TLV、流式解析 | za_proto_codec.h | za_proto_frame_*、za_proto_tlv_*、za_proto_parser_* |
+| 车辆/CANBox/升级字段 | za_proto_codec.h | za_proto_vehicle_decode、za_proto_canbox_decode、za_proto_upgrade_decode |
+| 状态、事件、统一 TX | za_proto_service.h | za_proto_service_init/feed/tick/get_vehicle/poll_event/send_items |
+| 串口薄适配 | za_proto_port.h | za_proto_port_init/read/write/deinit |
+| C/.NET 互调 | bindings/dotnet/za_proto_dotnet.h | za_proto_dotnet_*；C# 使用 NativeCodec/NativeStream |
+
+za_common 继续提供通用工具、OS、GPIO 按键扫描等能力；本库不引入它作为依赖，
+不复制其完整 OS 适配层。项目可以用 za_os_* 实现本库已有的时钟和同步回调。
+本库接收的是协议已上报的按键事件，不扫描 GPIO，也不替发送端识别长按。
+
+旧 za_common 协议实现没有本协议的 ID 字节，KEY 长度使用两字节，部分 CMD/KEY 和位定义
+也与当前文档不同，不能仅更换头文件或把两套函数名互相别名。详情见 [MIGRATION.md](MIGRATION.md)。
+
+## 目录
+
+```text
+include/
+  za_proto_codec.h         帧、字段和编解码 API
+  za_proto_service.h       状态、事件和发送服务
+  za_proto_port.h          纯 C 串口接口
+src/
+  codec/za_proto_codec.c
+  service/za_proto_service.c
+port/
+  luban_lite/
+    za_proto_port.c        UART 初始化/关闭、收发、接收通知
+    SConscript
+bindings/dotnet/           可选 C ABI 和 C# 绑定
+examples/
+  luban_lite.c             项目主循环与 UI 接入
+  baremetal.c
+tests/                    编解码、服务、UART 薄适配及语言绑定测试
+PROTOCOL.md               完整协议正文
+PORTABILITY.md            移植边界
+MIGRATION.md              命名迁移和 za_common 共存
+```
+
+编解码和服务只依赖标准 C，不创建线程、不分配堆内存，不包含 RTOS、HAL、LVGL 或文件系统。
+串口 port 不创建任务、锁或定时器，不调用解析器；项目负责接收调度、毫秒时钟和并发同步。
+当前仅实装 Luban-Lite，Melis 在实际接入时再增加，见 [PORTABILITY.md](PORTABILITY.md)。
+
+## 项目接入
+
+服务内存和缓冲区由项目长期持有，接收由一个主循环或任务串行执行：
+
+```c
+#include "za_proto_service.h"
+#include "za_proto_port.h"
+
+/* 项目初始化服务、时钟和同步回调，再初始化串口。 */
+za_proto_port_config_t config;
+za_proto_port_config_default(&config);
+config.on_rx = project_rx_notify; /* 可能在中断中执行，只通知/唤醒 */
+int result = za_proto_port_init(&uart, &config);
+```
+
+项目接收任务/主循环：
+
+```c
+while ((count = za_proto_port_read(uart, bytes, sizeof(bytes))) > 0) {
+    za_proto_service_feed(&service, bytes, (size_t)count, project_now_ms());
+}
+za_proto_service_tick(&service, project_now_ms()); /* 无数据时也周期调用 */
+```
+
+项目提供 service 的 write 回调，内部转调 za_proto_port_write；多任务环境同时提供状态锁和
+独立 TX 锁。异步 DMA 发送必须等完成或复制到 port 拥有的缓冲区后再返回。
+完整可编译的主循环示例见 [examples/luban_lite.c](examples/luban_lite.c)。
+
+UI 读取自己的快照：
+
+```c
+za_proto_vehicle_snapshot_t snapshot;
+if (za_proto_service_get_vehicle(&service, &snapshot) == ZA_PROTO_OK &&
+    za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_SPEED)) {
+    ui_set_speed(snapshot.value.speed);
+}
+```
+
+有效字段收到零值仍有效；未更新字段保留上次值。age_ms 和 za_proto_vehicle_field_fresh
+支持项目自己的过期策略。updated/changed 描述最近一帧，不代表自 UI 上次读取以来的累计变化。
+
+按键使用队列或回调，初始化时任选其一：
+
+```c
+za_proto_event_t event;
+while (za_proto_service_poll_event(&service, &event) == ZA_PROTO_OK) {
+    project_button(event.button, event.action, event.sequence);
+}
+```
+
+队列模式提供 events/event_capacity，on_event 保持 NULL；回调模式设置 on_event，不再同时入队。
+只忽略与上一事件序号相同的重复事件，FF→00 正常交付；队列溢出计入 event_drops。
+整帧提交后在锁外回调；异步交付须复制内容，LVGL 操作留在其所属线程。
+
+现有 lihang_meter 的 za_dashboard_* 项目接口保持不变：项目接收侧先应用本帧按键和里程，
+UI 继续读取 za_dashboard_get_snapshot。显示切换、本地清零、单位/动画和升级文件业务留在项目。
+
+## Windows 上位机
+
+[bindings/dotnet](bindings/dotnet/README.md) 提供固定宽度 cdecl ABI，C# 不重写 CRC、帧格式或 TLV。
+WinForms、串口和原生库装载由上位机项目负责；本库绑定不依赖 UI。
+当前上位机内嵌 x86/x64 原生库，仍以一个 EXE 运行。
+
+## 构建和验证
+
+```sh
+cmake -S . -B build -DZA_SANITIZERS=ON
+cmake --build build -j4
+ctest --test-dir build --output-on-failure
+```
+
+Windows：`test-msvc.cmd x64` / `test-msvc.cmd x86`；
+.NET：`bindings/dotnet/test-msvc.cmd x64` / `x86`。
+可选 CMake 原生绑定：`-DZA_DOTNET_BINDING=ON`。
+
+SCons 项目分别包含根 SConscript（纯 C）和 port/luban_lite/SConscript（选定 UART）。
+测试默认只在独立构建时启用。已有验证范围见 [VALIDATION.md](VALIDATION.md)，不代替各芯片实机联调。
+
+## 协议与版本更新
+
+协议修改需同时更新 PROTOCOL.md、受影响实现、测试向量和 CHANGELOG.md。
+各项目固定使用同一经过验证的协议库提交，显式更新子模块指针，保证构建可复现。
+本库不提供未定义的 ACK、密钥、充放电方向或故障代码映射。

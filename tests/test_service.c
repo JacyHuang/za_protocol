@@ -1,0 +1,199 @@
+#include "za_proto_service.h"
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct
+{
+    za_proto_service_t service;
+    uint8_t rx[1024], tx[1024], wire[4096];
+    za_proto_event_t queue[2];
+    size_t wire_length, write_limit;
+    unsigned depth, tx_depth, frames, events, errors, fail_write;
+} fixture_t;
+static void lock_state(void *user)
+{
+    fixture_t *f = (fixture_t *)user;
+    assert(f->depth == 0); f->depth = 1;
+}
+static void unlock_state(void *user)
+{
+    fixture_t *f = (fixture_t *)user;
+    assert(f->depth == 1); f->depth = 0;
+}
+static void lock_tx(void *user)
+{
+    fixture_t *f = (fixture_t *)user;
+    assert(f->tx_depth == 0); f->tx_depth = 1;
+}
+static void unlock_tx(void *user)
+{
+    fixture_t *f = (fixture_t *)user;
+    assert(f->tx_depth == 1); f->tx_depth = 0;
+}
+static int write_bytes(void *user, const uint8_t *bytes, size_t count)
+{
+    fixture_t *f = (fixture_t *)user;
+    assert(f->tx_depth == 1);
+    if (f->fail_write) { return 0; }
+    if (count > f->write_limit) { count = f->write_limit; }
+    assert(f->wire_length + count <= sizeof(f->wire));
+    memcpy(f->wire + f->wire_length, bytes, count); f->wire_length += count;
+    return (int)count;
+}
+static void observe(void *user, const za_proto_frame_t *frame)
+{
+    fixture_t *f = (fixture_t *)user;
+    za_proto_vehicle_snapshot_t a, b;
+    za_proto_service_stats_t stats;
+    assert(f->depth == 0);
+    assert(za_proto_service_get_vehicle(&f->service, &a) == ZA_PROTO_OK);
+    assert(za_proto_service_get_vehicle(&f->service, &b) == ZA_PROTO_OK);
+    assert(a.revision == b.revision && a.updated == b.updated);
+    assert(za_proto_service_get_stats(&f->service, &stats) == ZA_PROTO_OK && stats.last_frame_id == frame->id);
+    assert(za_proto_service_feed(&f->service, NULL, 0, 0) == ZA_PROTO_ERR_BUSY);
+    assert(za_proto_service_tick(&f->service, 0) == ZA_PROTO_ERR_BUSY);
+    ++f->frames;
+}
+static void event_callback(void *user, const za_proto_event_t *event)
+{
+    fixture_t *f = (fixture_t *)user;
+    za_proto_vehicle_snapshot_t snapshot;
+    assert(f->depth == 0);
+    assert(za_proto_service_get_vehicle(&f->service, &snapshot) == ZA_PROTO_OK);
+    assert(snapshot.revision == event->revision);
+    /* The event precedes trip TLV on wire, but sees the full frame. */
+    assert(snapshot.value.trip_distance == 100);
+    ++f->events;
+}
+static void error_callback(void *user, za_proto_result_t error)
+{
+    fixture_t *f = (fixture_t *)user;
+    za_proto_service_stats_t stats;
+    (void)error;
+    assert(f->depth == 0 && za_proto_service_get_stats(&f->service, &stats) == ZA_PROTO_OK);
+    ++f->errors;
+}
+static void init(fixture_t *f, int callback)
+{
+    za_proto_service_config_t config;
+    memset(f, 0, sizeof(*f)); memset(&config, 0, sizeof(config));
+    config.rx_buffer = f->rx; config.rx_capacity = sizeof(f->rx);
+    config.tx_buffer = f->tx; config.tx_capacity = sizeof(f->tx);
+    config.events = f->queue; config.event_capacity = 2; config.idle_timeout_ms = 100;
+    config.lock = lock_state; config.unlock = unlock_state; config.sync_user = f;
+    config.tx_lock = lock_tx; config.tx_unlock = unlock_tx; config.tx_user = f;
+    config.write = write_bytes; config.on_frame = observe; config.on_error = error_callback;
+    config.on_event = callback ? event_callback : NULL; config.user = f;
+    assert(za_proto_service_init(&f->service, &config) == ZA_PROTO_OK);
+    f->write_limit = 2;
+}
+static void feed(fixture_t *f, uint8_t command, const uint8_t *payload, size_t count, uint32_t now)
+{
+    uint8_t frame[1024];
+    size_t length;
+    assert(za_proto_frame_encode(9, command, 0, payload, count, frame, sizeof(frame), &length) == ZA_PROTO_OK);
+    assert(za_proto_service_feed(&f->service, frame, length, now) == ZA_PROTO_OK);
+}
+static void states(void)
+{
+    fixture_t f, other;
+    za_proto_vehicle_snapshot_t s;
+    const uint8_t zero[] = {1,2,0,0};
+    const uint8_t gear[] = {2,1,3};
+    const uint8_t invalid[] = {1,1,7};
+    const uint8_t electric[] = {31,4,0x40,0x7e,5,0,32,4,0xff,0xff,0xff,0xff,33,4,0xef,0xcd,0xab,0x89};
+    const uint8_t broken[] = {1,2,9,0,2,3,0};
+    init(&f, 0); init(&other, 0);
+    assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK && !za_proto_vehicle_field_ok(&s, 1));
+    assert(s.age_ms[0] == UINT32_MAX && !s.value.present);
+    feed(&f, 1, zero, sizeof(zero), UINT32_MAX - 5u);
+    assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK && za_proto_vehicle_field_ok(&s, 1) && s.value.speed == 0);
+    feed(&f, 1, zero, sizeof(zero), UINT32_MAX - 4u);
+    assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK && s.revision == 2 && s.changed == 0 && s.updated == 1);
+    feed(&f, 1, gear, sizeof(gear), 5);
+    assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK && s.value.present == 3 && s.age_ms[0] == 10);
+    assert(s.updated == 2 && s.changed == 2 && za_proto_vehicle_field_fresh(&s,1,10) && !za_proto_vehicle_field_fresh(&s,1,9));
+    feed(&f, 1, invalid, sizeof(invalid), 10);
+    assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK && !za_proto_vehicle_field_ok(&s,1));
+    assert(s.value.speed == 7 && s.value.lengths[0] == 1 && s.value.gear == 3);
+    feed(&f, 1, electric, sizeof(electric), 20);
+    assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK && za_proto_vehicle_field_ok(&s,33));
+    assert(s.value.main_battery_voltage_mv == 360000u && s.value.main_battery_current_raw == UINT32_MAX);
+    assert(s.value.fault_code == UINT32_C(0x89abcdef) && (s.updated & UINT64_C(0x100000000)));
+    {
+        uint32_t revision = s.revision;
+        feed(&f, 1, broken, sizeof(broken), 30);
+        assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK && s.revision == revision && s.value.speed == 7);
+    }
+    assert(za_proto_service_tick(&f.service, 100000) == ZA_PROTO_OK);
+    assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK && za_proto_vehicle_field_ok(&s,33)); /* No implicit expiry. */
+    assert(za_proto_service_get_vehicle(&other.service, &s) == ZA_PROTO_OK && s.value.present == 0);
+    puts("PASS state merge, zero/invalid/age/wrap, change metadata, 33 keys and independent instances");
+}
+static void events(void)
+{
+    fixture_t f;
+    za_proto_event_t event;
+    za_proto_service_stats_t stats;
+    const uint8_t payload[] = {27,3,1,2,254,27,3,1,2,254,27,3,1,2,255,27,3,1,3,0,11,4,100,0,0,0};
+    init(&f, 0);
+    feed(&f, 1, payload, sizeof(payload), 10);
+    assert(za_proto_service_get_stats(&f.service, &stats) == ZA_PROTO_OK && stats.button_events == 3 && stats.event_drops == 1);
+    assert(za_proto_service_poll_event(&f.service, &event) == ZA_PROTO_OK && event.sequence == 254);
+    assert(za_proto_service_poll_event(&f.service, &event) == ZA_PROTO_OK && event.sequence == 255);
+    assert(za_proto_service_poll_event(&f.service, &event) == ZA_PROTO_DONE);
+    feed(&f, 1, payload, 5, 20); /* Earlier sequence is accepted: only adjacent duplicate suppressed. */
+    assert(za_proto_service_poll_event(&f.service, &event) == ZA_PROTO_OK && event.sequence == 254);
+    init(&f, 1);
+    feed(&f, 1, payload, sizeof(payload), 30);
+    assert(f.events == 3 && za_proto_service_poll_event(&f.service, &event) == ZA_PROTO_DONE);
+    assert(za_proto_service_get_stats(&f.service, &stats) == ZA_PROTO_OK && stats.event_drops == 0);
+    puts("PASS ordered/deduplicated/wrapped button events, observable queue overflow and unlocked callback mode");
+}
+static void transmission(void)
+{
+    fixture_t f;
+    za_proto_frame_t frame;
+    za_proto_item_t item;
+    uint8_t data[] = {0x34,0x12};
+    size_t length;
+    init(&f, 0);
+    item.key = 1; item.length = 2; item.value = data;
+    assert(za_proto_service_send_items(&f.service,1,&item,1) == ZA_PROTO_OK && f.wire_length == 13);
+    assert(za_proto_frame_decode(f.wire,13,NULL,&frame) == ZA_PROTO_OK && frame.id == 0);
+    assert(za_proto_service_send_items(&f.service,1,&item,1) == ZA_PROTO_OK && f.wire_length == 26);
+    assert(za_proto_frame_decode(f.wire+13,13,NULL,&frame) == ZA_PROTO_OK && frame.id == 1);
+    f.fail_write = 1;
+    assert(za_proto_service_send_items(&f.service,1,&item,1) == ZA_PROTO_ERR_IO && f.tx_depth == 0);
+    memcpy(f.tx,"\x01\x02\x34\x12",4);
+    assert(za_proto_frame_encode(8,1,0,f.tx,4,f.tx,sizeof(f.tx),&length) == ZA_PROTO_OK);
+    assert(za_proto_frame_decode(f.tx,length,NULL,&frame) == ZA_PROTO_OK && frame.id == 8 && frame.payload[2] == 0x34);
+    puts("PASS shared TX IDs, short writes, write failure and overlapping in-place codec");
+}
+static void timeout_and_metadata(void)
+{
+    fixture_t f;
+    za_proto_canbox_t canbox;
+    za_proto_service_stats_t stats;
+    const uint8_t metadata[] = {1,1,10,2,4,1,2,3,4,3,3,'V','1','x',4,5,'*','.','z','b','o'};
+    const uint8_t empty[] = {4,0};
+    const uint8_t header[] = {0x5a,0x4f,0,1,0,4,0};
+    init(&f,0);
+    feed(&f,3,metadata,sizeof(metadata),100);
+    feed(&f,3,empty,sizeof(empty),101);
+    assert(za_proto_service_get_canbox(&f.service,&canbox) == ZA_PROTO_OK && canbox.present == 15);
+    assert(canbox.vendor_id == 10 && canbox.model_id == UINT32_C(0x04030201));
+    assert(canbox.lengths[2] == 3 && canbox.version[2] == 'x' && canbox.lengths[3] == 0);
+    assert(za_proto_service_feed(&f.service,header,sizeof(header),UINT32_MAX-10u) == ZA_PROTO_OK);
+    assert(za_proto_service_tick(&f.service,88) == ZA_PROTO_OK && f.service.parser.used == sizeof(header));
+    assert(za_proto_service_tick(&f.service,89) == ZA_PROTO_OK && f.service.parser.used == 0);
+    assert(za_proto_service_get_stats(&f.service,&stats) == ZA_PROTO_OK && stats.timeouts == 1);
+    puts("PASS CANBox partial/empty text, exact timeout and unsigned clock wrap");
+}
+int main(void)
+{
+    states(); events(); transmission(); timeout_and_metadata();
+    puts("All service contract tests passed.");
+    return 0;
+}
