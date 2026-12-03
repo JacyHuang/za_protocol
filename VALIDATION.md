@@ -150,3 +150,27 @@ remains independent. No unrelated SDK files are staged.
   and embedded x86 runtime pass after updating the bindings and compatibility shim.
 - Existing za_dashboard_* UI entry points, CarPlay/Auto configuration and product
   behavior are preserved. Hardware UART, display and projection are not tested.
+
+## Protocol update - 2026-12-03
+
+Authority for this protocol/host update: D:/project/za/za_protocol_tools.
+Current DOCX SHA-256:
+e2a620bb78e3d5cae86dd29ef800a76d3bab38767bc1b13a2ac3cdee49a31187.
+
+- Vehicle KEY22: 9-byte charging state/mV/mA, independently unavailable measurements,
+  zero values, reserved state preservation and received lengths0..255.
+- CMD04/KEY01: raw32-bit lux, command isolation, duplicate/unknown keys and malformed
+  TLV transaction rejection. Service snapshots cover valid zero, invalid widths,
+  change metadata, independent instances and uint32 clock wrap.
+- MSVC x64 and x86: 16 codec groups, state/event contracts, C++ linkage, baremetal
+  examples and UART-only Luban mocks pass.
+- Actual .NET x64/x86 binding processes pass; the default host build,80 self-tests,
+  all UI smoke flows and embedded-native x86 runtime pass.
+- Host UI tests cover charging input and missing values, lux single/combined TX/RX,
+  all existing simulations including the two-wheeler flow, buttons and MCU upgrade.
+- Legacy portable x64 C/C++15-group regression passes.
+- Documentation is regenerated from the latest DOCX; source hash and all original
+  paragraphs/table cells are retained, except the explicitly restructured merged
+  frame-layout table.
+- No firmware or board test is part of this update. Earlier D21 build evidence above
+  belongs to the earlier pinned library version, not this new protocol revision.

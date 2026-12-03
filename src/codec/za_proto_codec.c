@@ -256,7 +256,7 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *f, za_proto_ve
     if (r != ZA_PROTO_OK) { return r; }
     while (za_proto_iterator_next(&it, &item) == ZA_PROTO_OK)
     {
-        if (item.key >= 1u && item.key <= 33u)
+        if (item.key >= 1u && item.key <= 34u)
         {
             v.present |= ZA_PROTO_V_PRESENT(item.key);
             v.lengths[item.key - 1u] = item.length;
@@ -370,11 +370,58 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *f, za_proto_ve
             case ZA_PROTO_V_FAULT_CODE:
                 v.fault_code = read_item_number(&item, sizeof(v.fault_code));
                 break;
+            case ZA_PROTO_V_CHARGING:
+            {
+                uint8_t bytes[9];
+                copy_item_bytes(&item, bytes, sizeof(bytes));
+                v.charging.state = bytes[0];
+                v.charging.voltage_mv = za_proto_read_u32le(bytes + 1);
+                v.charging.current_ma = za_proto_read_u32le(bytes + 5);
+                break;
+            }
             default:
                 break;
         }
     }
     *vehicle = v;
+    return ZA_PROTO_OK;
+}
+
+za_proto_result_t za_proto_sensor_decode(const za_proto_frame_t *f, za_proto_sensor_t *sensor)
+{
+    za_proto_sensor_t value;
+    za_proto_iterator_t it;
+    za_proto_item_t item;
+    za_proto_result_t result;
+    if (!f || !sensor)
+    {
+        return ZA_PROTO_ERR_ARGUMENT;
+    }
+    if (f->command != ZA_PROTO_CMD_SENSOR)
+    {
+        return ZA_PROTO_ERR_COMMAND;
+    }
+    result = validate(f);
+    if (result != ZA_PROTO_OK)
+    {
+        return result;
+    }
+    memset(&value, 0, sizeof(value));
+    result = za_proto_iterator_init(&it, f);
+    if (result != ZA_PROTO_OK)
+    {
+        return result;
+    }
+    while (za_proto_iterator_next(&it, &item) == ZA_PROTO_OK)
+    {
+        if (item.key == ZA_PROTO_S_LIGHT_LUX)
+        {
+            value.present |= 1u;
+            value.lengths[0] = item.length;
+            value.light_lux = read_item_number(&item, sizeof(value.light_lux));
+        }
+    }
+    *sensor = value;
     return ZA_PROTO_OK;
 }
 

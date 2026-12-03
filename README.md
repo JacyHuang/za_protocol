@@ -7,7 +7,7 @@
 ## 协议文档
 
 **完整协议见根目录 [PROTOCOL.md](PROTOCOL.md)。** 内容从用户提供的 DOCX 整理，
-保留帧结构、33 项车辆 KEY、40 位位图、按键事件、MCU 升级和 CANBox 信息，
+保留帧结构、34 项车辆 KEY、40 位位图、按键事件、MCU 升级、CANBox 和传感器信息，
 包含源文档 SHA-256。协议来源与兼容约定见 [protocol/SOURCE.md](protocol/SOURCE.md)。
 
 帧结构：`5A 4F | ID8 | CMD8 | ENC8 | LEN16LE | {KEY8 LEN8 VALUE} | CRC16LE`。
@@ -21,8 +21,8 @@
 | 类别 | 公共头文件 | 接口前缀及示例 |
 | --- | --- | --- |
 | 帧、TLV、流式解析 | za_proto_codec.h | za_proto_frame_*、za_proto_tlv_*、za_proto_parser_* |
-| 车辆/CANBox/升级字段 | za_proto_codec.h | za_proto_vehicle_decode、za_proto_canbox_decode、za_proto_upgrade_decode |
-| 状态、事件、统一 TX | za_proto_service.h | za_proto_service_init/feed/tick/get_vehicle/poll_event/send_items |
+| 车辆/CANBox/升级/传感器字段 | za_proto_codec.h | za_proto_vehicle_decode、za_proto_canbox_decode、za_proto_upgrade_decode、za_proto_sensor_decode |
+| 状态、事件、统一 TX | za_proto_service.h | za_proto_service_init/feed/tick/get_vehicle/get_sensor/poll_event/send_items |
 | 串口薄适配 | za_proto_port.h | za_proto_port_init/read/write/deinit |
 | C/.NET 互调 | bindings/dotnet/za_proto_dotnet.h | za_proto_dotnet_*；C# 使用 NativeCodec/NativeStream |
 
@@ -101,6 +101,30 @@ if (za_proto_service_get_vehicle(&service, &snapshot) == ZA_PROTO_OK &&
 
 有效字段收到零值仍有效；未更新字段保留上次值。age_ms 和 za_proto_vehicle_field_fresh
 支持项目自己的过期策略。updated/changed 描述最近一帧，不代表自 UI 上次读取以来的累计变化。
+
+充电信息位于 snapshot.value.charging，先检查 KEY22 的长度有效性，再分别检查电压/电流哨兵：
+
+```c
+if (za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_CHARGING)) {
+    uint32_t mv = snapshot.value.charging.voltage_mv;
+    uint32_t ma = snapshot.value.charging.current_ma;
+    /* mv/ma 各自等于 ZA_PROTO_CHARGE_NO_DATA 时无数据；0 是有效值。 */
+    ui_set_charging(snapshot.value.charging.state, mv, ma);
+}
+```
+
+传感器 CMD04 与车辆 CMD01 分开存储，KEY01 不会互相覆盖：
+
+```c
+za_proto_sensor_snapshot_t sensor;
+if (za_proto_service_get_sensor(&service, &sensor) == ZA_PROTO_OK &&
+    (sensor.valid & 1u)) {
+    ui_set_light_lux(sensor.value.light_lux);
+}
+```
+
+light_age_ms 支持项目自己的超时策略；未收到时为 UINT32_MAX，有效光照零值正常保留。
+光照没有定义无数据哨兵，不能把充电信息的 FFFFFFFF 规则用于光照。
 
 按键使用队列或回调，初始化时任选其一：
 

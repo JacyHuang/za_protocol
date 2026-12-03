@@ -51,3 +51,15 @@ ABI 检查更新为 2；不可混用旧 DLL。帧结构和托管侧 Frame/UI 数
 
 Luban-Lite lihang_meter 的兼容层、RX 运行层、升级发送和测试已切换新接口，
 其 za_dashboard_* UI 入口保持不变。Windows 上位机通过新版 .NET 绑定调用同一核心。
+
+## 0.3.0：充电和传感器
+
+车辆视图新增 charging.state/voltage_mv/current_ma，lengths 和服务 age_ms 数组扩展为34项。
+这改变了 C 结构体布局，所有 C 调用者与库一起重新编译，不能混用旧头文件和新静态库。
+车辆 KEY22 长度有效不代表每项测量有数据，电压/电流分别检查 ZA_PROTO_CHARGE_NO_DATA。
+
+新增 za_proto_sensor_decode、za_proto_sensor_t、za_proto_sensor_snapshot_t 和
+za_proto_service_get_sensor。传感器快照独立于车辆快照；valid bit0 表示光照长度为4，
+light_age_ms 可用于项目超时判断。光照的 FFFFFFFF 不使用充电信息的无数据规则。
+
+已有帧、串口、事件接口保持原行为；固定宽度 .NET C ABI 仍为2，WinForms版本更新到V1.12。

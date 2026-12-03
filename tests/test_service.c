@@ -131,6 +131,55 @@ static void states(void)
     assert(za_proto_service_get_vehicle(&other.service, &s) == ZA_PROTO_OK && s.value.present == 0);
     puts("PASS state merge, zero/invalid/age/wrap, change metadata, 33 keys and independent instances");
 }
+static void charging_and_sensor(void)
+{
+    fixture_t f, other;
+    za_proto_vehicle_snapshot_t vehicle;
+    za_proto_sensor_snapshot_t sensor;
+    const uint8_t charge[] = {34,9,1,255,255,255,255,0xb8,11,0,0};
+    const uint8_t missing[] = {34,9,2,255,255,255,255,255,255,255,255};
+    const uint8_t invalid[] = {34,8,1,0,0,0,0,0,0,0};
+    const uint8_t zero[] = {1,4,0,0,0,0};
+    const uint8_t bad_width[] = {1,3,9,0,0};
+    const uint8_t unknown[] = {250,1,7};
+    const uint8_t broken[] = {1,4,1,0,0,0,2,8,0};
+    init(&f, 0); init(&other, 0);
+    assert(za_proto_service_get_sensor(&f.service,&sensor) == ZA_PROTO_OK &&
+        !sensor.value.present && !sensor.valid && sensor.light_age_ms == UINT32_MAX);
+    feed(&f,1,charge,sizeof(charge),10);
+    assert(za_proto_service_get_vehicle(&f.service,&vehicle) == ZA_PROTO_OK &&
+        za_proto_vehicle_field_ok(&vehicle,34) && vehicle.value.charging.state == 1);
+    assert(vehicle.value.charging.voltage_mv == UINT32_MAX && vehicle.value.charging.current_ma == 3000);
+    feed(&f,1,charge,sizeof(charge),11);
+    assert(za_proto_service_get_vehicle(&f.service,&vehicle) == ZA_PROTO_OK &&
+        vehicle.changed == 0 && vehicle.updated == ZA_PROTO_V_PRESENT(34));
+    feed(&f,1,missing,sizeof(missing),12);
+    assert(za_proto_service_get_vehicle(&f.service,&vehicle) == ZA_PROTO_OK &&
+        za_proto_vehicle_field_ok(&vehicle,34) && vehicle.value.charging.current_ma == UINT32_MAX);
+    feed(&f,1,invalid,sizeof(invalid),13);
+    assert(za_proto_service_get_vehicle(&f.service,&vehicle) == ZA_PROTO_OK &&
+        !za_proto_vehicle_field_ok(&vehicle,34) && vehicle.value.lengths[33] == 8);
+    feed(&f,4,zero,sizeof(zero),UINT32_MAX-3u);
+    assert(za_proto_service_get_sensor(&f.service,&sensor) == ZA_PROTO_OK &&
+        sensor.valid == 1 && sensor.changed == 1 && sensor.revision == 1 && sensor.value.light_lux == 0);
+    feed(&f,4,zero,sizeof(zero),UINT32_MAX-2u);
+    assert(za_proto_service_get_sensor(&f.service,&sensor) == ZA_PROTO_OK && sensor.changed == 0 && sensor.updated == 1);
+    feed(&f,4,unknown,sizeof(unknown),2);
+    assert(za_proto_service_get_sensor(&f.service,&sensor) == ZA_PROTO_OK &&
+        sensor.valid == 1 && sensor.updated == 0 && sensor.revision == 2 && sensor.light_age_ms == 5);
+    feed(&f,1,zero,sizeof(zero),3); /* Same KEY in another command cannot overwrite lux. */
+    assert(za_proto_service_get_sensor(&f.service,&sensor) == ZA_PROTO_OK && sensor.revision == 2 && sensor.value.light_lux == 0);
+    feed(&f,4,broken,sizeof(broken),4);
+    assert(za_proto_service_get_sensor(&f.service,&sensor) == ZA_PROTO_OK && sensor.revision == 2);
+    feed(&f,4,bad_width,sizeof(bad_width),5);
+    assert(za_proto_service_get_sensor(&f.service,&sensor) == ZA_PROTO_OK &&
+        !sensor.valid && sensor.value.lengths[0] == 3 && sensor.value.light_lux == 9);
+    assert(za_proto_service_get_sensor(&other.service,&sensor) == ZA_PROTO_OK && !sensor.value.present);
+    assert(za_proto_service_get_sensor(NULL,&sensor) == ZA_PROTO_ERR_ARGUMENT &&
+        za_proto_service_get_sensor(&f.service,NULL) == ZA_PROTO_ERR_ARGUMENT);
+    puts("PASS charging sentinel/width/change and independent lux snapshot, zero, command isolation, age/wrap and rejection");
+}
+
 static void events(void)
 {
     fixture_t f;
@@ -193,7 +242,7 @@ static void timeout_and_metadata(void)
 }
 int main(void)
 {
-    states(); events(); transmission(); timeout_and_metadata();
+    states(); charging_and_sensor(); events(); transmission(); timeout_and_metadata();
     puts("All service contract tests passed.");
     return 0;
 }

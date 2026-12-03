@@ -6,8 +6,8 @@
 extern "C" {
 #endif
 
-#define ZA_PROTO_SERVICE_VERSION "0.2.0"
-#define ZA_PROTO_VEHICLE_KEY_COUNT 33u
+#define ZA_PROTO_SERVICE_VERSION "0.3.0"
+#define ZA_PROTO_VEHICLE_KEY_COUNT 34u
 
 typedef void (*za_proto_sync_fn)(void *user);
 typedef uint32_t (*za_proto_now_fn)(void *user);
@@ -24,6 +24,14 @@ typedef struct
     uint32_t age_ms[ZA_PROTO_VEHICLE_KEY_COUNT]; /* UINT32_MAX until received. */
     uint32_t vehicle_age_ms;
 } za_proto_vehicle_snapshot_t;
+
+typedef struct
+{
+    za_proto_sensor_t value;
+    uint8_t valid, updated, changed; /* bit0: KEY01；长度为4时valid置位 */
+    uint32_t revision;
+    uint32_t light_age_ms; /* 未收到时为UINT32_MAX；无默认过期策略 */
+} za_proto_sensor_snapshot_t;
 
 typedef struct
 {
@@ -73,6 +81,9 @@ typedef struct
     za_proto_service_config_t config;
     za_proto_vehicle_t vehicle;
     za_proto_canbox_t canbox;
+    za_proto_sensor_t sensor;
+    uint8_t sensor_valid, sensor_updated, sensor_changed;
+    uint32_t sensor_revision, sensor_received_at_ms;
     za_proto_service_stats_t stats;
     uint64_t valid, updated, changed;
     uint32_t revision, now_ms, last_rx_ms, last_vehicle_ms;
@@ -85,6 +96,7 @@ za_proto_result_t za_proto_service_init(za_proto_service_t *service, const za_pr
 za_proto_result_t za_proto_service_feed(za_proto_service_t *service, const uint8_t *bytes, size_t length, uint32_t now_ms);
 za_proto_result_t za_proto_service_tick(za_proto_service_t *service, uint32_t now_ms);
 za_proto_result_t za_proto_service_get_vehicle(const za_proto_service_t *service, za_proto_vehicle_snapshot_t *out);
+za_proto_result_t za_proto_service_get_sensor(const za_proto_service_t *service, za_proto_sensor_snapshot_t *out);
 za_proto_result_t za_proto_service_get_canbox(const za_proto_service_t *service, za_proto_canbox_t *out);
 za_proto_result_t za_proto_service_get_stats(const za_proto_service_t *service, za_proto_service_stats_t *out);
 int za_proto_vehicle_field_ok(const za_proto_vehicle_snapshot_t *snapshot, uint8_t key);

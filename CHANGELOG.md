@@ -1,5 +1,13 @@
 # Changes
 
+## 0.3.0 - 2026-12-03
+
+- Sync the current DOCX and root PROTOCOL.md: vehicle KEY22 charging and CMD04/KEY01 lux.
+- Decode charging state plus independent uint32 mV/mA values; FFFFFFFF means unavailable only for these measurements.
+- Add za_proto_sensor_decode and za_proto_service_get_sensor with validity, age and change metadata.
+- Expand vehicle lengths/age arrays to34; callers must rebuild all C users. Fixed-width .NET ABI remains2.
+- Add charging/lux golden frames, every KEY width0..255, boundary and service regression checks.
+
 ## 0.2.0 - 2026-11-23
 
 - Grouped public headers, functions, types and constants under za_proto/ZA_PROTO.

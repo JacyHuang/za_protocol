@@ -42,16 +42,16 @@ static void test_crc_and_golden(void)
 
 static void test_all_vehicle_fields(void)
 {
-    const uint8_t lengths[] = {2, 1, 2, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 1, 1, 4, 4, 2, 1, 1, 1, 2, 5, 5, 5, 3, 1, 3, 2, 4, 4, 4};
+    const uint8_t lengths[] = {2, 1, 2, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 1, 1, 4, 4, 2, 1, 1, 1, 2, 5, 5, 5, 3, 1, 3, 2, 4, 4, 4, 9};
     uint8_t payload[256];
     uint8_t out[300];
-    uint8_t value[5];
+    uint8_t value[9];
     size_t used = 0;
     size_t n = 0;
     unsigned key;
     za_proto_frame_t f;
     za_proto_vehicle_t v;
-    for (key = 1; key <= 33; ++key)
+    for (key = 1; key <= 34; ++key)
     {
         memset(value, (int)key, sizeof(value));
         CHECK(za_proto_tlv_append(
@@ -59,7 +59,7 @@ static void test_all_vehicle_fields(void)
     }
     CHECK(za_proto_frame_encode(255, 1, 0, payload, used, out, sizeof(out), &n) == ZA_PROTO_OK);
     CHECK(za_proto_frame_decode(out, n, NULL, &f) == ZA_PROTO_OK && za_proto_vehicle_decode(&f, &v) == ZA_PROTO_OK);
-    CHECK(n == 162 && v.present == UINT64_C(0x1ffffffff) && v.speed == 0x0101 && v.gear == 2 && v.lights == 0x0303);
+    CHECK(n == 173 && v.present == UINT64_C(0x3ffffffff) && v.speed == 0x0101 && v.gear == 2 && v.lights == 0x0303);
     CHECK(v.doors == 4 && v.acc == 5 && v.brake == 6 && v.seatbelt == 7 && v.hold == 8);
     CHECK(v.timestamp == 0x09090909u && v.total_distance == 0x0a0a0a0au &&
           v.trip_distance == 0x0b0b0b0bu);
@@ -76,6 +76,8 @@ static void test_all_vehicle_fields(void)
     CHECK(v.main_battery_voltage_mv == 0x1f1f1f1fu && v.lengths[30] == 4);
     CHECK(v.main_battery_current_raw == 0x20202020u && v.lengths[31] == 4);
     CHECK(v.fault_code == 0x21212121u && v.lengths[32] == 4);
+    CHECK(v.charging.state == 34 && v.charging.voltage_mv == UINT32_C(0x22222222) &&
+          v.charging.current_ma == UINT32_C(0x22222222) && v.lengths[33] == 9);
     CHECK(v.lane_warning == 20 && v.handbrake == 21 && v.rpm_raw == 22 &&
           v.water_temperature_raw == 0x1717);
     {
@@ -129,6 +131,58 @@ static void test_main_battery_and_fault_code(void)
     CHECK(za_proto_frame_decode(out, n, NULL, &f) == ZA_PROTO_OK && za_proto_vehicle_decode(&f, &v) == ZA_PROTO_OK);
     CHECK(v.fault_code == 7 && v.speed == 7 && v.main_battery_current_raw == 0);
     CHECK(v.present == (UINT64_C(1) | UINT64_C(0x100000000)));
+}
+
+static void test_charging_and_sensor(void)
+{
+    static const uint8_t charging[] = {0x5a,0x4f,0x60,1,0,11,0,0x22,9,1,
+        0xff,0xff,0xff,0xff,0xb8,0x0b,0,0,0xdc,0x1e};
+    static const uint8_t light[] = {0x5a,0x4f,0x61,4,0,6,0,1,4,0xe8,3,0,0,0xc0,0x29};
+    static const uint8_t duplicate[] = {1,4,1,2,3,4,250,1,7,1,4,0,0,0,0};
+    static const uint8_t broken[] = {1,4,1,2,3,4,2,9,0};
+    const uint32_t values[] = {0, 1, UINT32_C(0x80000000), UINT32_MAX - 1u, UINT32_MAX};
+    uint8_t payload[11], out[64];
+    size_t length;
+    unsigned i;
+    za_proto_frame_t f;
+    za_proto_vehicle_t vehicle;
+    za_proto_sensor_t sensor, before;
+    CHECK(za_proto_frame_decode(charging, sizeof(charging), NULL, &f) == ZA_PROTO_OK);
+    CHECK(za_proto_vehicle_decode(&f, &vehicle) == ZA_PROTO_OK);
+    CHECK(vehicle.present == ZA_PROTO_V_PRESENT(ZA_PROTO_V_CHARGING) && vehicle.lengths[33] == 9);
+    CHECK(vehicle.charging.state == ZA_PROTO_CHARGE_ACTIVE &&
+        vehicle.charging.voltage_mv == ZA_PROTO_CHARGE_NO_DATA && vehicle.charging.current_ma == 3000);
+    CHECK(za_proto_frame_decode(light, sizeof(light), NULL, &f) == ZA_PROTO_OK);
+    CHECK(za_proto_sensor_decode(&f, &sensor) == ZA_PROTO_OK &&
+        sensor.present == 1 && sensor.lengths[0] == 4 && sensor.light_lux == 1000);
+    for (i = 0; i < sizeof(values) / sizeof(values[0]); ++i)
+    {
+        payload[0] = ZA_PROTO_V_CHARGING; payload[1] = 9;
+        payload[2] = (uint8_t)(i < 3 ? i : 255);
+        za_proto_write_u32le(payload + 3, values[i]);
+        za_proto_write_u32le(payload + 7, values[4u - i]);
+        CHECK(za_proto_frame_encode(0, 1, 0, payload, 11, out, sizeof(out), &length) == ZA_PROTO_OK);
+        CHECK(za_proto_frame_decode(out, length, NULL, &f) == ZA_PROTO_OK);
+        CHECK(za_proto_vehicle_decode(&f, &vehicle) == ZA_PROTO_OK);
+        CHECK(vehicle.charging.state == payload[2] && vehicle.charging.voltage_mv == values[i] &&
+            vehicle.charging.current_ma == values[4u - i]);
+        payload[0] = ZA_PROTO_S_LIGHT_LUX; payload[1] = 4;
+        za_proto_write_u32le(payload + 2, values[i]);
+        CHECK(za_proto_frame_encode(0, 4, 0, payload, 6, out, sizeof(out), &length) == ZA_PROTO_OK);
+        CHECK(za_proto_frame_decode(out, length, NULL, &f) == ZA_PROTO_OK);
+        CHECK(za_proto_sensor_decode(&f, &sensor) == ZA_PROTO_OK && sensor.light_lux == values[i]);
+    }
+    f.command = 1;
+    before = sensor;
+    CHECK(za_proto_sensor_decode(&f, &sensor) == ZA_PROTO_ERR_COMMAND &&
+        memcmp(&sensor, &before, sizeof(sensor)) == 0);
+    f.command = 4; f.payload = duplicate; f.payload_length = sizeof(duplicate);
+    CHECK(za_proto_sensor_decode(&f, &sensor) == ZA_PROTO_OK && sensor.light_lux == 0 && sensor.present == 1);
+    before = sensor;
+    f.payload = broken; f.payload_length = sizeof(broken);
+    CHECK(za_proto_sensor_decode(&f, &sensor) == ZA_PROTO_ERR_TLV &&
+        memcmp(&sensor, &before, sizeof(sensor)) == 0);
+    CHECK(za_proto_sensor_decode(NULL, &sensor) == ZA_PROTO_ERR_ARGUMENT);
 }
 
 static void test_cruise_control(void)
@@ -330,12 +384,13 @@ static void test_received_key_lengths(void)
     za_proto_item_t item;
     za_proto_vehicle_t v;
     za_proto_canbox_t c;
+    za_proto_sensor_t sensor;
     za_proto_upgrade_t u;
 
     memset(value, 0xa5, sizeof(value));
-    for (command = 1; command <= 3; ++command)
+    for (command = 1; command <= 4; ++command)
     {
-        for (key = 1; key <= (command == 1 ? 33u : command == 2 ? 5u : 4u); ++key)
+        for (key = 1; key <= (command == 1 ? 34u : command == 2 ? 5u : command == 3 ? 4u : 1u); ++key)
         {
             for (length = 0; length <= 255; ++length)
             {
@@ -370,6 +425,14 @@ static void test_received_key_lengths(void)
                     {
                         CHECK(v.water_temperature_raw == (length == 0 ? 0 : length == 1 ? 165 : -23131));
                     }
+                    if (key == ZA_PROTO_V_CHARGING)
+                    {
+                        CHECK(v.charging.state == (length == 0 ? 0 : 0xa5));
+                        CHECK(v.charging.voltage_mv == (length <= 1 ? 0 : length == 2 ? 0xa5u :
+                            length == 3 ? 0xa5a5u : length == 4 ? 0xa5a5a5u : UINT32_C(0xa5a5a5a5)));
+                        CHECK(v.charging.current_ma == (length <= 5 ? 0 : length == 6 ? 0xa5u :
+                            length == 7 ? 0xa5a5u : length == 8 ? 0xa5a5a5u : UINT32_C(0xa5a5a5a5)));
+                    }
                     if (key >= ZA_PROTO_V_MAIN_BATTERY_VOLTAGE && key <= ZA_PROTO_V_FAULT_CODE)
                     {
                         uint32_t expected = length == 0 ? 0 : length == 1 ? 0xa5u :
@@ -378,6 +441,13 @@ static void test_received_key_lengths(void)
                         CHECK((key == ZA_PROTO_V_MAIN_BATTERY_VOLTAGE ? v.main_battery_voltage_mv :
                             key == ZA_PROTO_V_MAIN_BATTERY_CURRENT ? v.main_battery_current_raw : v.fault_code) == expected);
                     }
+                }
+                else if (command == 4)
+                {
+                    CHECK(za_proto_sensor_decode(&f, &sensor) == ZA_PROTO_OK);
+                    CHECK(sensor.present == 1 && sensor.lengths[0] == length);
+                    CHECK(sensor.light_lux == (length == 0 ? 0 : length == 1 ? 0xa5u :
+                        length == 2 ? 0xa5a5u : length == 3 ? 0xa5a5a5u : UINT32_C(0xa5a5a5a5)));
                 }
                 else if (command == 3)
                 {
@@ -596,6 +666,7 @@ int main(void)
     RUN(test_crc_and_golden);
     RUN(test_all_vehicle_fields);
     RUN(test_main_battery_and_fault_code);
+    RUN(test_charging_and_sensor);
     RUN(test_cruise_control);
     RUN(test_outside_temperature);
     RUN(test_tenths_and_water_int16);

@@ -16,7 +16,8 @@ static const field_t fields[ZA_PROTO_VEHICLE_KEY_COUNT] =
     FIELD(system_state,5), FIELD(button_event,3), FIELD(battery_level,1),
     {0,0,3}, /* Cruise has two separately aligned members. */
     FIELD(outside_temperature_raw,2), FIELD(main_battery_voltage_mv,4),
-    FIELD(main_battery_current_raw,4), FIELD(fault_code,4)
+    FIELD(main_battery_current_raw,4), FIELD(fault_code,4),
+    {0,0,9} /* Charging members are decoded separately, without packed structs. */
 };
 #undef FIELD
 
@@ -55,6 +56,13 @@ static void merge_vehicle(za_proto_service_t *s, const za_proto_frame_t *frame)
             s->vehicle.cruise_switch = delta.cruise_switch;
             s->vehicle.cruise_speed = delta.cruise_speed;
         }
+        else if (i + 1u == ZA_PROTO_V_CHARGING)
+        {
+            if (s->vehicle.charging.state != delta.charging.state ||
+                s->vehicle.charging.voltage_mv != delta.charging.voltage_mv ||
+                s->vehicle.charging.current_ma != delta.charging.current_ma) { s->changed |= bit; }
+            s->vehicle.charging = delta.charging;
+        }
         else
         {
             uint8_t *dst = (uint8_t *)&s->vehicle + field->offset;
@@ -72,6 +80,22 @@ static void merge_vehicle(za_proto_service_t *s, const za_proto_frame_t *frame)
     {
         ++s->revision;
         s->last_vehicle_ms = s->now_ms;
+    }
+}
+static void merge_sensor(za_proto_service_t *s, const za_proto_frame_t *frame)
+{
+    za_proto_sensor_t delta;
+    if (za_proto_sensor_decode(frame, &delta) != ZA_PROTO_OK) { return; }
+    s->sensor_updated = delta.present;
+    s->sensor_changed = 0;
+    if (delta.present)
+    {
+        if (!s->sensor.present || s->sensor.lengths[0] != delta.lengths[0] ||
+            s->sensor.light_lux != delta.light_lux) { s->sensor_changed = 1; }
+        s->sensor = delta;
+        s->sensor_valid = delta.lengths[0] == 4u ? 1u : 0u;
+        s->sensor_received_at_ms = s->now_ms;
+        ++s->sensor_revision;
     }
 }
 static void merge_canbox(za_proto_service_t *s, const za_proto_frame_t *frame)
@@ -124,6 +148,7 @@ static void receive_frame(void *user, const za_proto_frame_t *frame)
     s->stats.last_frame_id = frame->id;
     if (frame->command == ZA_PROTO_CMD_VEHICLE) { merge_vehicle(s, frame); }
     else if (frame->command == ZA_PROTO_CMD_CANBOX) { merge_canbox(s, frame); }
+    else if (frame->command == ZA_PROTO_CMD_SENSOR) { merge_sensor(s, frame); }
     state_unlock(s);
     /* Commit all fields before events, independently of their TLV order. */
     if (frame->command == ZA_PROTO_CMD_VEHICLE)
@@ -215,6 +240,19 @@ za_proto_result_t za_proto_service_get_vehicle(const za_proto_service_t *s, za_p
         out->age_ms[i] = (s->vehicle.present & ZA_PROTO_V_PRESENT(i + 1u)) ?
             now - s->received_at_ms[i] : UINT32_MAX;
     }
+    state_unlock(s);
+    return ZA_PROTO_OK;
+}
+za_proto_result_t za_proto_service_get_sensor(const za_proto_service_t *s, za_proto_sensor_snapshot_t *out)
+{
+    if (!s || !out) { return ZA_PROTO_ERR_ARGUMENT; }
+    state_lock(s);
+    out->value = s->sensor;
+    out->valid = s->sensor_valid;
+    out->updated = s->sensor_updated;
+    out->changed = s->sensor_changed;
+    out->revision = s->sensor_revision;
+    out->light_age_ms = s->sensor.present ? clock_now(s) - s->sensor_received_at_ms : UINT32_MAX;
     state_unlock(s);
     return ZA_PROTO_OK;
 }
