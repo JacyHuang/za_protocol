@@ -63,3 +63,15 @@ za_proto_service_get_sensor。传感器快照独立于车辆快照；valid bit0 
 light_age_ms 可用于项目超时判断。光照的 FFFFFFFF 不使用充电信息的无数据规则。
 
 已有帧、串口、事件接口保持原行为；固定宽度 .NET C ABI 仍为2，WinForms版本更新到V1.12。
+
+## 0.4.0：主控通知与白天黑夜
+
+车辆视图新增day_night，lengths和服务age_ms扩展为35项；所有C调用者须随库重新编译。
+新增za_proto_master_t、za_proto_master_snapshot_t、za_proto_master_decode和
+za_proto_service_get_master。主控快照present/valid/updated/changed的bit0/1/2对应KEY01/02/03。
+
+CMD05心跳计数按最新DOCX修正为4字节；不接受旧2字节作为有效业务长度。
+启动通知使用on_frame处理，依据updated与valid触发项目上报，重复启动通知不按changed去重。
+心跳定时、uint32计数递增/回绕、设置0关闭和主动上报由项目负责，port仍只处理UART。
+.NET固定宽度ABI仍为2，WinForms更新到V1.13。上位机周期心跳模拟默认关闭，
+启动完成后的自动CANBox报告默认开启，厂商/车型必含，版本号/升级文件名采用勾选配置。

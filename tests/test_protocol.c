@@ -42,7 +42,7 @@ static void test_crc_and_golden(void)
 
 static void test_all_vehicle_fields(void)
 {
-    const uint8_t lengths[] = {2, 1, 2, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 1, 1, 4, 4, 2, 1, 1, 1, 2, 5, 5, 5, 3, 1, 3, 2, 4, 4, 4, 9};
+    const uint8_t lengths[] = {2, 1, 2, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 1, 1, 4, 4, 2, 1, 1, 1, 2, 5, 5, 5, 3, 1, 3, 2, 4, 4, 4, 9, 1};
     uint8_t payload[256];
     uint8_t out[300];
     uint8_t value[9];
@@ -51,7 +51,7 @@ static void test_all_vehicle_fields(void)
     unsigned key;
     za_proto_frame_t f;
     za_proto_vehicle_t v;
-    for (key = 1; key <= 34; ++key)
+    for (key = 1; key <= 35; ++key)
     {
         memset(value, (int)key, sizeof(value));
         CHECK(za_proto_tlv_append(
@@ -59,7 +59,7 @@ static void test_all_vehicle_fields(void)
     }
     CHECK(za_proto_frame_encode(255, 1, 0, payload, used, out, sizeof(out), &n) == ZA_PROTO_OK);
     CHECK(za_proto_frame_decode(out, n, NULL, &f) == ZA_PROTO_OK && za_proto_vehicle_decode(&f, &v) == ZA_PROTO_OK);
-    CHECK(n == 173 && v.present == UINT64_C(0x3ffffffff) && v.speed == 0x0101 && v.gear == 2 && v.lights == 0x0303);
+    CHECK(n == 176 && v.present == UINT64_C(0x7ffffffff) && v.speed == 0x0101 && v.gear == 2 && v.lights == 0x0303);
     CHECK(v.doors == 4 && v.acc == 5 && v.brake == 6 && v.seatbelt == 7 && v.hold == 8);
     CHECK(v.timestamp == 0x09090909u && v.total_distance == 0x0a0a0a0au &&
           v.trip_distance == 0x0b0b0b0bu);
@@ -78,6 +78,7 @@ static void test_all_vehicle_fields(void)
     CHECK(v.fault_code == 0x21212121u && v.lengths[32] == 4);
     CHECK(v.charging.state == 34 && v.charging.voltage_mv == UINT32_C(0x22222222) &&
           v.charging.current_ma == UINT32_C(0x22222222) && v.lengths[33] == 9);
+    CHECK(v.day_night == 35 && v.lengths[34] == 1);
     CHECK(v.lane_warning == 20 && v.handbrake == 21 && v.rpm_raw == 22 &&
           v.water_temperature_raw == 0x1717);
     {
@@ -183,6 +184,45 @@ static void test_charging_and_sensor(void)
     CHECK(za_proto_sensor_decode(&f, &sensor) == ZA_PROTO_ERR_TLV &&
         memcmp(&sensor, &before, sizeof(sensor)) == 0);
     CHECK(za_proto_sensor_decode(NULL, &sensor) == ZA_PROTO_ERR_ARGUMENT);
+}
+
+static void test_master_and_day_night(void)
+{
+    static const uint8_t master_wire[] = {90,79,98,5,0,15,0,1,4,255,255,255,255,2,4,232,3,0,0,3,1,1,29,54};
+    static const uint8_t day_wire[] = {90,79,99,1,0,3,0,35,1,1,0,50};
+    static const uint8_t duplicate[] = {1,4,255,255,255,255,250,1,9,1,4,0,0,0,0};
+    static const uint8_t broken[] = {1,4,1,0,0,0,3,2,1};
+    uint8_t out[64];
+    uint8_t day[] = {35,1,0};
+    size_t length;
+    unsigned i;
+    za_proto_frame_t frame;
+    za_proto_master_t master, before;
+    za_proto_vehicle_t vehicle;
+    CHECK(za_proto_frame_decode(master_wire,sizeof(master_wire),NULL,&frame) == ZA_PROTO_OK);
+    CHECK(za_proto_master_decode(&frame,&master) == ZA_PROTO_OK && master.present == 7);
+    CHECK(master.heartbeat_count == UINT32_MAX && master.heartbeat_interval_ms == 1000 && master.system_started == 1);
+    CHECK(master.lengths[0] == 4 && master.lengths[1] == 4 && master.lengths[2] == 1);
+    CHECK(za_proto_frame_encode(0x62,5,0,master_wire+7,15,out,sizeof(out),&length) == ZA_PROTO_OK &&
+        length == sizeof(master_wire) && memcmp(out,master_wire,length) == 0);
+    frame.payload = duplicate; frame.payload_length = sizeof(duplicate);
+    CHECK(za_proto_master_decode(&frame,&master) == ZA_PROTO_OK && master.heartbeat_count == 0 && master.present == 1);
+    before = master;
+    frame.payload = broken; frame.payload_length = sizeof(broken);
+    CHECK(za_proto_master_decode(&frame,&master) == ZA_PROTO_ERR_TLV && memcmp(&before,&master,sizeof(master)) == 0);
+    frame.command = 4;
+    CHECK(za_proto_master_decode(&frame,&master) == ZA_PROTO_ERR_COMMAND);
+    CHECK(za_proto_master_decode(NULL,&master) == ZA_PROTO_ERR_ARGUMENT);
+    CHECK(za_proto_frame_decode(day_wire,sizeof(day_wire),NULL,&frame) == ZA_PROTO_OK);
+    CHECK(za_proto_vehicle_decode(&frame,&vehicle) == ZA_PROTO_OK && vehicle.day_night == 1 &&
+        vehicle.present == ZA_PROTO_V_PRESENT(35) && vehicle.lengths[34] == 1);
+    for (i = 0; i < 3; ++i)
+    {
+        day[2] = (uint8_t)(i == 2 ? 255 : i);
+        CHECK(za_proto_frame_encode(0,1,0,day,sizeof(day),out,sizeof(out),&length) == ZA_PROTO_OK);
+        CHECK(za_proto_frame_decode(out,length,NULL,&frame) == ZA_PROTO_OK &&
+            za_proto_vehicle_decode(&frame,&vehicle) == ZA_PROTO_OK && vehicle.day_night == day[2]);
+    }
 }
 
 static void test_cruise_control(void)
@@ -385,12 +425,13 @@ static void test_received_key_lengths(void)
     za_proto_vehicle_t v;
     za_proto_canbox_t c;
     za_proto_sensor_t sensor;
+    za_proto_master_t master;
     za_proto_upgrade_t u;
 
     memset(value, 0xa5, sizeof(value));
-    for (command = 1; command <= 4; ++command)
+    for (command = 1; command <= 5; ++command)
     {
-        for (key = 1; key <= (command == 1 ? 34u : command == 2 ? 5u : command == 3 ? 4u : 1u); ++key)
+        for (key = 1; key <= (command == 1 ? 35u : command == 2 ? 5u : command == 3 ? 4u : command == 4 ? 1u : 3u); ++key)
         {
             for (length = 0; length <= 255; ++length)
             {
@@ -441,6 +482,15 @@ static void test_received_key_lengths(void)
                         CHECK((key == ZA_PROTO_V_MAIN_BATTERY_VOLTAGE ? v.main_battery_voltage_mv :
                             key == ZA_PROTO_V_MAIN_BATTERY_CURRENT ? v.main_battery_current_raw : v.fault_code) == expected);
                     }
+                }
+                else if (command == 5)
+                {
+                    uint32_t expected = length == 0 ? 0 : length == 1 ? 0xa5u :
+                        length == 2 ? 0xa5a5u : length == 3 ? 0xa5a5a5u : UINT32_C(0xa5a5a5a5);
+                    CHECK(za_proto_master_decode(&f, &master) == ZA_PROTO_OK);
+                    CHECK(master.present == (1u << (key - 1)) && master.lengths[key - 1] == length);
+                    CHECK((key == 1 ? master.heartbeat_count : key == 2 ? master.heartbeat_interval_ms :
+                        master.system_started) == (key == 3 ? (expected & 255u) : expected));
                 }
                 else if (command == 4)
                 {
@@ -667,6 +717,7 @@ int main(void)
     RUN(test_all_vehicle_fields);
     RUN(test_main_battery_and_fault_code);
     RUN(test_charging_and_sensor);
+    RUN(test_master_and_day_night);
     RUN(test_cruise_control);
     RUN(test_outside_temperature);
     RUN(test_tenths_and_water_int16);

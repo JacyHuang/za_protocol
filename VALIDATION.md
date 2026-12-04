@@ -174,3 +174,30 @@ e2a620bb78e3d5cae86dd29ef800a76d3bab38767bc1b13a2ac3cdee49a31187.
   frame-layout table.
 - No firmware or board test is part of this update. Earlier D21 build evidence above
   belongs to the earlier pinned library version, not this new protocol revision.
+
+## Protocol update - 2026-12-04
+
+Authority: D:/project/za/za_protocol_tools; corrected DOCX SHA-256:
+477bb3504eeef9aae5a1b7d7de12aa72c4827d6589048f51e707fd72e85bf760.
+
+- CMD05 KEY01/02/03 widths4/4/1, uint32 count, zero interval, direction-aware
+  descriptions, duplicate/unknown keys, malformed-frame transaction rejection
+  and every received KEY width0..255 pass.
+- Master snapshots retain partial fields with validity, revision, per-field age
+  and uint32 time wrap. Repeated startup notices reach the project observer;
+  no UART, timer or automatic TX was added to the portable core.
+- Vehicle KEY23 covers day/night/reserved raw values, exact-width validity and
+  bit34 of the presence mask. The complete35-key frame is176bytes.
+- MSVC x64/x86:17 codec groups, state/event contracts, C++ linkage, baremetal
+  examples and UART-only Luban mocks pass. .NET x64/x86 process tests pass.
+- Default host build,87 self-tests, all UI flows and embedded-native x86 runtime pass.
+  New flows cover deferred startup reports, ordered frameIDs, optional CANBox
+  metadata, repeated notices, disabling auto-report, count wrap and periodic TX.
+- Project heartbeat tests cover the1000ms default, interval changes, zero disable,
+  resume, skipped late slots, send failure and session reset.
+- Existing two-wheeler, charging/lux, simulation, buttons and MCU upgrade flows pass.
+  Legacy portable x64 C/C++15-group regression passes.
+- At50ms default full-state cadence, AES/PKCS7 frames now occupy69800bit/s of
+  the115200 8N1 link (about61%); timing/cadence remains unchanged.
+- Markdown is checked against the corrected DOCX. No board/firmware test or D21
+  submodule update is claimed for this host/library revision.

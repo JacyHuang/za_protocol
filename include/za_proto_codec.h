@@ -20,7 +20,8 @@ enum
     ZA_PROTO_CMD_VEHICLE = 1,
     ZA_PROTO_CMD_UPGRADE = 2,
     ZA_PROTO_CMD_CANBOX = 3,
-    ZA_PROTO_CMD_SENSOR = 4
+    ZA_PROTO_CMD_SENSOR = 4,
+    ZA_PROTO_CMD_MASTER = 5
 };
 enum
 {
@@ -57,11 +58,18 @@ enum
     ZA_PROTO_V_MAIN_BATTERY_VOLTAGE,
     ZA_PROTO_V_MAIN_BATTERY_CURRENT,
     ZA_PROTO_V_FAULT_CODE,
-    ZA_PROTO_V_CHARGING
+    ZA_PROTO_V_CHARGING,
+    ZA_PROTO_V_DAY_NIGHT
 };
 enum
 {
     ZA_PROTO_S_LIGHT_LUX = 1
+};
+enum
+{
+    ZA_PROTO_M_HEARTBEAT = 1,
+    ZA_PROTO_M_HEARTBEAT_INTERVAL = 2,
+    ZA_PROTO_M_SYSTEM_STARTED = 3
 };
 enum
 {
@@ -230,7 +238,7 @@ za_proto_result_t za_proto_iterator_next(za_proto_iterator_t *it, za_proto_item_
  * lengths[key-1] 保存实际收到的长度（包括0）。便捷数值视图按小端读取，
  * 短值高位补零、长值仅取目标类型低位；数组短值补零、长值取前缀。
  * 业务应结合 lengths 使用；需要完整新格式时使用迭代器，不依赖此旧版视图。 */
-#define ZA_PROTO_V_PRESENT(key) (UINT64_C(1) << ((key)-1u)) /* key 必须为 1..34 */
+#define ZA_PROTO_V_PRESENT(key) (UINT64_C(1) << ((key)-1u)) /* key 必须为 1..35 */
 typedef struct
 {
     uint8_t state; /* 0未充电，1充电中，2已充满；其他值原样保留 */
@@ -275,7 +283,8 @@ typedef struct
     uint32_t main_battery_current_raw; /* KEY20，原始mA小端；符号未定义 */
     uint32_t fault_code; /* KEY21，原始代码；含义未定义 */
     za_proto_charging_t charging; /* KEY22，线上为1+4+4，不直接映射结构体布局 */
-    uint8_t lengths[34];
+    uint8_t day_night; /* KEY23：0白天，1黑夜，其他值原样保留 */
+    uint8_t lengths[35];
 } za_proto_vehicle_t;
 /* CANBox present: bit0 厂商，bit1 车型，bit2 版本，bit3 固件名/匹配式。 */
 typedef struct
@@ -296,6 +305,14 @@ typedef struct
 } za_proto_sensor_t;
 typedef struct
 {
+    uint8_t present; /* bit0心跳计数，bit1心跳周期，bit2启动通知 */
+    uint8_t lengths[3];
+    uint32_t heartbeat_count; /* 主机->MCU，4字节计数，回绕到0 */
+    uint32_t heartbeat_interval_ms; /* MCU->主机；0关闭心跳 */
+    uint8_t system_started; /* 主机->MCU；1为启动完成，其余值保留 */
+} za_proto_master_t;
+typedef struct
+{
     uint8_t key;
     uint32_t packet_index;
     const uint8_t *data;
@@ -312,6 +329,8 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *frame, za_prot
 za_proto_result_t za_proto_canbox_decode(const za_proto_frame_t *frame, za_proto_canbox_t *canbox);
 /* 与车辆便捷视图相同：记录实际长度，未知KEY跳过，重复KEY最后一次覆盖。 */
 za_proto_result_t za_proto_sensor_decode(const za_proto_frame_t *frame, za_proto_sensor_t *sensor);
+/* 只解析通知；周期调度和收到启动完成后的厂商上报留在项目层。 */
+za_proto_result_t za_proto_master_decode(const za_proto_frame_t *frame, za_proto_master_t *master);
 /* 升级逐 KEY 解析，无固定长度限制，raw 保留完整 KEY。
  * 仅04取最多4字节序号，其余字节为data；packet_index_length<4表示序号不完整，
  * 业务层应检查 content_valid；只验证字段，不驱动升级。其他KEY（含未知KEY）的data为全部收到的内容。 */

@@ -256,7 +256,7 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *f, za_proto_ve
     if (r != ZA_PROTO_OK) { return r; }
     while (za_proto_iterator_next(&it, &item) == ZA_PROTO_OK)
     {
-        if (item.key >= 1u && item.key <= 34u)
+        if (item.key >= 1u && item.key <= 35u)
         {
             v.present |= ZA_PROTO_V_PRESENT(item.key);
             v.lengths[item.key - 1u] = item.length;
@@ -370,6 +370,9 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *f, za_proto_ve
             case ZA_PROTO_V_FAULT_CODE:
                 v.fault_code = read_item_number(&item, sizeof(v.fault_code));
                 break;
+            case ZA_PROTO_V_DAY_NIGHT:
+                v.day_night = (uint8_t)read_item_number(&item, sizeof(v.day_night));
+                break;
             case ZA_PROTO_V_CHARGING:
             {
                 uint8_t bytes[9];
@@ -384,6 +387,55 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *f, za_proto_ve
         }
     }
     *vehicle = v;
+    return ZA_PROTO_OK;
+}
+
+za_proto_result_t za_proto_master_decode(const za_proto_frame_t *f, za_proto_master_t *master)
+{
+    za_proto_master_t value;
+    za_proto_iterator_t it;
+    za_proto_item_t item;
+    za_proto_result_t result;
+    if (!f || !master)
+    {
+        return ZA_PROTO_ERR_ARGUMENT;
+    }
+    if (f->command != ZA_PROTO_CMD_MASTER)
+    {
+        return ZA_PROTO_ERR_COMMAND;
+    }
+    result = validate(f);
+    if (result != ZA_PROTO_OK)
+    {
+        return result;
+    }
+    memset(&value, 0, sizeof(value));
+    result = za_proto_iterator_init(&it, f);
+    if (result != ZA_PROTO_OK)
+    {
+        return result;
+    }
+    while (za_proto_iterator_next(&it, &item) == ZA_PROTO_OK)
+    {
+        if (item.key >= 1u && item.key <= 3u)
+        {
+            value.present |= (uint8_t)(1u << (item.key - 1u));
+            value.lengths[item.key - 1u] = item.length;
+            if (item.key == ZA_PROTO_M_HEARTBEAT)
+            {
+                value.heartbeat_count = read_item_number(&item, 4);
+            }
+            else if (item.key == ZA_PROTO_M_HEARTBEAT_INTERVAL)
+            {
+                value.heartbeat_interval_ms = read_item_number(&item, 4);
+            }
+            else
+            {
+                value.system_started = (uint8_t)read_item_number(&item, 1);
+            }
+        }
+    }
+    *master = value;
     return ZA_PROTO_OK;
 }
 

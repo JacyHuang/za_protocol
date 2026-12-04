@@ -7,7 +7,7 @@
 ## 协议文档
 
 **完整协议见根目录 [PROTOCOL.md](PROTOCOL.md)。** 内容从用户提供的 DOCX 整理，
-保留帧结构、34 项车辆 KEY、40 位位图、按键事件、MCU 升级、CANBox 和传感器信息，
+保留帧结构、35 项车辆 KEY、40 位位图、按键事件、MCU 升级、CANBox、传感器和主控通知，
 包含源文档 SHA-256。协议来源与兼容约定见 [protocol/SOURCE.md](protocol/SOURCE.md)。
 
 帧结构：`5A 4F | ID8 | CMD8 | ENC8 | LEN16LE | {KEY8 LEN8 VALUE} | CRC16LE`。
@@ -21,8 +21,8 @@
 | 类别 | 公共头文件 | 接口前缀及示例 |
 | --- | --- | --- |
 | 帧、TLV、流式解析 | za_proto_codec.h | za_proto_frame_*、za_proto_tlv_*、za_proto_parser_* |
-| 车辆/CANBox/升级/传感器字段 | za_proto_codec.h | za_proto_vehicle_decode、za_proto_canbox_decode、za_proto_upgrade_decode、za_proto_sensor_decode |
-| 状态、事件、统一 TX | za_proto_service.h | za_proto_service_init/feed/tick/get_vehicle/get_sensor/poll_event/send_items |
+| 车辆/CANBox/升级/传感器/主控字段 | za_proto_codec.h | za_proto_vehicle_decode、za_proto_canbox_decode、za_proto_upgrade_decode、za_proto_sensor_decode、za_proto_master_decode |
+| 状态、事件、统一 TX | za_proto_service.h | za_proto_service_init/feed/tick/get_vehicle/get_sensor/get_master/poll_event/send_items |
 | 串口薄适配 | za_proto_port.h | za_proto_port_init/read/write/deinit |
 | C/.NET 互调 | bindings/dotnet/za_proto_dotnet.h | za_proto_dotnet_*；C# 使用 NativeCodec/NativeStream |
 
@@ -141,6 +141,33 @@ while (za_proto_service_poll_event(&service, &event) == ZA_PROTO_OK) {
 
 现有 lihang_meter 的 za_dashboard_* 项目接口保持不变：项目接收侧先应用本帧按键和里程，
 UI 继续读取 za_dashboard_get_snapshot。显示切换、本地清零、单位/动画和升级文件业务留在项目。
+
+## 主控通知与项目行为
+
+CMD05 的 KEY01/02/03 长度分别为4/4/1字节；心跳计数uint32，周期单位ms。
+主机默认周期1000ms，收到周期0时关闭。公共库不创建心跳定时器，也不自动发送CANBox报告。
+
+```c
+za_proto_master_snapshot_t master;
+if (za_proto_service_get_master(&service, &master) == ZA_PROTO_OK) {
+    if ((master.updated & master.valid & 2u) != 0) {
+        project_set_heartbeat_period(master.value.heartbeat_interval_ms);
+    }
+    if ((master.updated & master.valid & 4u) != 0 &&
+        master.value.system_started == 1) {
+        project_post_canbox_report();
+    }
+}
+```
+
+上述动作在 CMD05 的 on_frame 回调中处理，或复制通知后交给项目任务处理。
+用 updated 判断本帧是否包含字段，不用 changed 去重启动通知：相同启动值再次到达仍是通知。
+未收到的字段 valid 未置位，age_ms 为 UINT32_MAX；周期默认值由项目初始化为1000ms。
+不要在回调里重入 feed/tick。CANBox主动上报通过项目发送队列或回调返回后执行，
+沿用同一个 za_proto_service_send_items 发送通道，保留帧ID顺序。
+
+车辆KEY23为明确的白天/黑夜模式，直接读取车辆快照的day_night（0/1）。
+不从传感器光照推断模式或添加未定义阈值。
 
 ## Windows 上位机
 

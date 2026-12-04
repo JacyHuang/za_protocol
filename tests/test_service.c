@@ -9,7 +9,7 @@ typedef struct
     uint8_t rx[1024], tx[1024], wire[4096];
     za_proto_event_t queue[2];
     size_t wire_length, write_limit;
-    unsigned depth, tx_depth, frames, events, errors, fail_write;
+    unsigned depth, tx_depth, frames, events, errors, fail_write, starts;
 } fixture_t;
 static void lock_state(void *user)
 {
@@ -53,6 +53,12 @@ static void observe(void *user, const za_proto_frame_t *frame)
     assert(za_proto_service_get_stats(&f->service, &stats) == ZA_PROTO_OK && stats.last_frame_id == frame->id);
     assert(za_proto_service_feed(&f->service, NULL, 0, 0) == ZA_PROTO_ERR_BUSY);
     assert(za_proto_service_tick(&f->service, 0) == ZA_PROTO_ERR_BUSY);
+    if (frame->command == ZA_PROTO_CMD_MASTER)
+    {
+        za_proto_master_snapshot_t master;
+        assert(za_proto_service_get_master(&f->service,&master) == ZA_PROTO_OK);
+        if ((master.updated & master.valid & 4u) && master.value.system_started == 1) { ++f->starts; }
+    }
     ++f->frames;
 }
 static void event_callback(void *user, const za_proto_event_t *event)
@@ -180,6 +186,51 @@ static void charging_and_sensor(void)
     puts("PASS charging sentinel/width/change and independent lux snapshot, zero, command isolation, age/wrap and rejection");
 }
 
+static void master_and_day_night(void)
+{
+    fixture_t f, other;
+    za_proto_master_snapshot_t s;
+    za_proto_vehicle_snapshot_t vehicle;
+    za_proto_event_t event;
+    const uint8_t all[] = {3,1,1,1,4,255,255,255,255,2,4,0xe8,3,0,0};
+    const uint8_t stop[] = {2,4,0,0,0,0};
+    const uint8_t invalid[] = {1,2,9,0};
+    const uint8_t broken[] = {1,4,1,0,0,0,3,9,1};
+    const uint8_t unknown[] = {250,1,7};
+    const uint8_t day[] = {35,1,0};
+    const uint8_t night[] = {35,1,1};
+    const uint8_t invalid_day[] = {35,2,1,0};
+    init(&f,0); init(&other,0);
+    assert(za_proto_service_get_master(&f.service,&s) == ZA_PROTO_OK && !s.value.present && s.age_ms[0] == UINT32_MAX);
+    feed(&f,5,all,sizeof(all),UINT32_MAX-2u);
+    assert(za_proto_service_get_master(&f.service,&s) == ZA_PROTO_OK && s.valid == 7 &&
+        s.updated == 7 && s.changed == 7 && s.value.heartbeat_count == UINT32_MAX && s.value.heartbeat_interval_ms == 1000);
+    feed(&f,5,all,sizeof(all),UINT32_MAX-1u);
+    assert(za_proto_service_get_master(&f.service,&s) == ZA_PROTO_OK && !s.changed && f.starts == 2);
+    feed(&f,5,stop,sizeof(stop),3);
+    assert(za_proto_service_get_master(&f.service,&s) == ZA_PROTO_OK && s.value.heartbeat_interval_ms == 0 &&
+        s.updated == 2 && s.changed == 2 && s.age_ms[0] == 5 && s.revision == 3);
+    feed(&f,5,invalid,sizeof(invalid),4);
+    assert(za_proto_service_get_master(&f.service,&s) == ZA_PROTO_OK && !(s.valid & 1) && s.value.lengths[0] == 2);
+    feed(&f,5,broken,sizeof(broken),5);
+    assert(za_proto_service_get_master(&f.service,&s) == ZA_PROTO_OK && s.revision == 4 && f.starts == 2);
+    feed(&f,5,unknown,sizeof(unknown),6);
+    assert(za_proto_service_get_master(&f.service,&s) == ZA_PROTO_OK && !s.updated && !s.changed && s.revision == 4);
+    feed(&f,1,day,sizeof(day),7);
+    assert(za_proto_service_get_vehicle(&f.service,&vehicle) == ZA_PROTO_OK &&
+        za_proto_vehicle_field_ok(&vehicle,35) && vehicle.value.day_night == 0);
+    feed(&f,1,night,sizeof(night),8);
+    assert(za_proto_service_get_vehicle(&f.service,&vehicle) == ZA_PROTO_OK &&
+        vehicle.value.day_night == 1 && vehicle.changed == ZA_PROTO_V_PRESENT(35));
+    feed(&f,1,invalid_day,sizeof(invalid_day),9);
+    assert(za_proto_service_get_vehicle(&f.service,&vehicle) == ZA_PROTO_OK && !za_proto_vehicle_field_ok(&vehicle,35));
+    assert(za_proto_service_poll_event(&f.service,&event) == ZA_PROTO_DONE); /* Master notices are not button events. */
+    assert(za_proto_service_get_master(&other.service,&s) == ZA_PROTO_OK && !s.value.present);
+    assert(za_proto_service_get_master(NULL,&s) == ZA_PROTO_ERR_ARGUMENT &&
+        za_proto_service_get_master(&f.service,NULL) == ZA_PROTO_ERR_ARGUMENT);
+    puts("PASS master snapshot, zero interval, startup repeated notifications, ages/wrap and day/night validity");
+}
+
 static void events(void)
 {
     fixture_t f;
@@ -242,7 +293,7 @@ static void timeout_and_metadata(void)
 }
 int main(void)
 {
-    states(); charging_and_sensor(); events(); transmission(); timeout_and_metadata();
+    states(); charging_and_sensor(); master_and_day_night(); events(); transmission(); timeout_and_metadata();
     puts("All service contract tests passed.");
     return 0;
 }

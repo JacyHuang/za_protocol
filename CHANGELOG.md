@@ -1,5 +1,13 @@
 # Changes
 
+## 0.4.0 - 2026-12-04
+
+- Sync corrected DOCX: CMD05 master notifications use4-byte heartbeat count,4-byte interval and1-byte startup status.
+- Add za_proto_master_decode and za_proto_service_get_master with validity, per-field age and change metadata.
+- Add vehicle KEY23 day/night mode and expand vehicle arrays to35; rebuild all C callers.
+- Heartbeat scheduling and startup-triggered CANBox reporting remain project responsibilities; UART port is unchanged.
+- Add fixed vectors, all received widths0..255, startup repeat and day/night regression checks. Fixed-width .NET ABI remains2.
+
 ## 0.3.0 - 2026-12-03
 
 - Sync the current DOCX and root PROTOCOL.md: vehicle KEY22 charging and CMD04/KEY01 lux.

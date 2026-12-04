@@ -17,7 +17,8 @@ static const field_t fields[ZA_PROTO_VEHICLE_KEY_COUNT] =
     {0,0,3}, /* Cruise has two separately aligned members. */
     FIELD(outside_temperature_raw,2), FIELD(main_battery_voltage_mv,4),
     FIELD(main_battery_current_raw,4), FIELD(fault_code,4),
-    {0,0,9} /* Charging members are decoded separately, without packed structs. */
+    {0,0,9}, /* Charging members are decoded separately, without packed structs. */
+    FIELD(day_night,1)
 };
 #undef FIELD
 
@@ -81,6 +82,35 @@ static void merge_vehicle(za_proto_service_t *s, const za_proto_frame_t *frame)
         ++s->revision;
         s->last_vehicle_ms = s->now_ms;
     }
+}
+static void merge_master(za_proto_service_t *s, const za_proto_frame_t *frame)
+{
+    za_proto_master_t delta;
+    unsigned i;
+    if (za_proto_master_decode(frame, &delta) != ZA_PROTO_OK) { return; }
+    s->master_updated = delta.present;
+    s->master_changed = 0;
+    for (i = 0; i < 3; ++i)
+    {
+        uint8_t bit = (uint8_t)(1u << i);
+        uint32_t previous, value;
+        if (!(delta.present & bit)) { continue; }
+        previous = i == 0 ? s->master.heartbeat_count :
+            i == 1 ? s->master.heartbeat_interval_ms : s->master.system_started;
+        value = i == 0 ? delta.heartbeat_count :
+            i == 1 ? delta.heartbeat_interval_ms : delta.system_started;
+        if (!(s->master.present & bit) || s->master.lengths[i] != delta.lengths[i] ||
+            previous != value) { s->master_changed |= bit; }
+        if (i == 0) { s->master.heartbeat_count = value; }
+        else if (i == 1) { s->master.heartbeat_interval_ms = value; }
+        else { s->master.system_started = (uint8_t)value; }
+        s->master.lengths[i] = delta.lengths[i];
+        s->master_received_at_ms[i] = s->now_ms;
+        if (delta.lengths[i] == (i == 2 ? 1u : 4u)) { s->master_valid |= bit; }
+        else { s->master_valid &= (uint8_t)~bit; }
+    }
+    s->master.present |= delta.present;
+    if (delta.present) { ++s->master_revision; }
 }
 static void merge_sensor(za_proto_service_t *s, const za_proto_frame_t *frame)
 {
@@ -149,6 +179,7 @@ static void receive_frame(void *user, const za_proto_frame_t *frame)
     if (frame->command == ZA_PROTO_CMD_VEHICLE) { merge_vehicle(s, frame); }
     else if (frame->command == ZA_PROTO_CMD_CANBOX) { merge_canbox(s, frame); }
     else if (frame->command == ZA_PROTO_CMD_SENSOR) { merge_sensor(s, frame); }
+    else if (frame->command == ZA_PROTO_CMD_MASTER) { merge_master(s, frame); }
     state_unlock(s);
     /* Commit all fields before events, independently of their TLV order. */
     if (frame->command == ZA_PROTO_CMD_VEHICLE)
@@ -239,6 +270,24 @@ za_proto_result_t za_proto_service_get_vehicle(const za_proto_service_t *s, za_p
     {
         out->age_ms[i] = (s->vehicle.present & ZA_PROTO_V_PRESENT(i + 1u)) ?
             now - s->received_at_ms[i] : UINT32_MAX;
+    }
+    state_unlock(s);
+    return ZA_PROTO_OK;
+}
+za_proto_result_t za_proto_service_get_master(const za_proto_service_t *s, za_proto_master_snapshot_t *out)
+{
+    unsigned i;
+    uint32_t now;
+    if (!s || !out) { return ZA_PROTO_ERR_ARGUMENT; }
+    state_lock(s);
+    now = clock_now(s);
+    out->value = s->master; out->valid = s->master_valid;
+    out->updated = s->master_updated; out->changed = s->master_changed;
+    out->revision = s->master_revision;
+    for (i = 0; i < 3; ++i)
+    {
+        out->age_ms[i] = (s->master.present & (1u << i)) ?
+            now - s->master_received_at_ms[i] : UINT32_MAX;
     }
     state_unlock(s);
     return ZA_PROTO_OK;
