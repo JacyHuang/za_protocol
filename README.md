@@ -21,8 +21,8 @@
 | 类别 | 公共头文件 | 接口前缀及示例 |
 | --- | --- | --- |
 | 帧、TLV、流式解析 | za_proto_codec.h | za_proto_frame_*、za_proto_tlv_*、za_proto_parser_* |
-| 车辆/CANBox/升级/传感器/主控字段 | za_proto_codec.h | za_proto_vehicle_decode、za_proto_canbox_decode、za_proto_upgrade_decode、za_proto_sensor_decode、za_proto_master_decode |
-| 状态、事件、统一 TX | za_proto_service.h | za_proto_service_init/feed/tick/get_vehicle/get_sensor/get_master/poll_event/send_items |
+| 车辆/CANBox/升级/传感器/主控字段 | za_proto_codec.h | za_proto_vehicle_decode、za_proto_canbox_decode、za_proto_upgrade_decode、za_proto_sensor_decode、za_proto_master_decode、za_proto_canbox_sub_mcu_decode |
+| 状态、事件、统一 TX | za_proto_service.h | za_proto_service_init/feed/tick/get_vehicle/get_sensor/get_master/get_sub_mcu/poll_event/send_items |
 | 串口薄适配 | za_proto_port.h | za_proto_port_init/read/write/deinit |
 | C/.NET 互调 | bindings/dotnet/za_proto_dotnet.h | za_proto_dotnet_*；C# 使用 NativeCodec/NativeStream |
 
@@ -168,6 +168,40 @@ if (za_proto_service_get_master(&service, &master) == ZA_PROTO_OK) {
 
 车辆KEY23为明确的白天/黑夜模式，直接读取车辆快照的day_night（0/1）。
 不从传感器光照推断模式或添加未定义阈值。
+
+## 子 MCU 版本
+
+CANBox CMD03/KEY05 是1字节子MCU ID(01..FF)加版本原始字节，版本最多254字节。
+KEY03的版本信息保持独立。帧内可逐个遍历KEY05：za_proto_canbox_sub_mcu_decode
+返回借用视图和content_valid，不分配内存、不添加NUL；指针只在原item有效期间可用。
+
+需要UI读取最新版本时，在初始化前提供预计数量的缓存槽：
+
+```c
+static za_proto_sub_mcu_slot_t sub_mcu_slots[4];
+/* 其他RX/TX缓冲区及同步配置沿用项目初始化。 */
+config.sub_mcu_slots = sub_mcu_slots;
+config.sub_mcu_capacity = sizeof(sub_mcu_slots) / sizeof(sub_mcu_slots[0]);
+za_proto_service_init(&service, &config);
+```
+
+UI按ID读取独立快照：
+
+```c
+za_proto_sub_mcu_snapshot_t version;
+if (za_proto_service_get_sub_mcu(&service, 0x01, &version) == ZA_PROTO_OK) {
+    ui_set_mcu_version(version.mcu_id, version.version, version.version_length);
+}
+```
+
+版本不是以NUL结尾的字符串，UI必须使用version_length；age_ms用于项目自己的过期策略。
+同一ID以最后收到的值为准，不同ID分别保存。带ID的零长度版本保留为空原始值，
+不推断擦除、升级或比较规则。
+
+缓存容量0表示禁用，getter返回ZA_PROTO_ERR_CAPACITY，此时on_frame仍可遍历所有原始报告。
+容量不足时保留已有ID、刷新已知ID，新增ID未缓存，stats.sub_mcu_drops可用于诊断；
+缓存更新计入sub_mcu_updates。未收到指定ID返回ZA_PROTO_DONE且out不变，ID0返回ARGUMENT。
+槽内存由调用者长期持有，初始化时清空；容量按项目资源选择，不固定分配255份版本数据。
 
 ## Windows 上位机
 

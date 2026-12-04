@@ -8,6 +8,7 @@ typedef struct
     za_proto_service_t service;
     uint8_t rx[1024], tx[1024], wire[4096];
     za_proto_event_t queue[2];
+    za_proto_sub_mcu_slot_t versions[2];
     size_t wire_length, write_limit;
     unsigned depth, tx_depth, frames, events, errors, fail_write, starts;
 } fixture_t;
@@ -59,6 +60,12 @@ static void observe(void *user, const za_proto_frame_t *frame)
         assert(za_proto_service_get_master(&f->service,&master) == ZA_PROTO_OK);
         if ((master.updated & master.valid & 4u) && master.value.system_started == 1) { ++f->starts; }
     }
+    if (frame->command == ZA_PROTO_CMD_CANBOX)
+    {
+        za_proto_sub_mcu_snapshot_t child;
+        za_proto_result_t result = za_proto_service_get_sub_mcu(&f->service,1,&child);
+        assert(result == ZA_PROTO_OK || result == ZA_PROTO_DONE || result == ZA_PROTO_ERR_CAPACITY);
+    }
     ++f->frames;
 }
 static void event_callback(void *user, const za_proto_event_t *event)
@@ -86,6 +93,7 @@ static void init(fixture_t *f, int callback)
     memset(f, 0, sizeof(*f)); memset(&config, 0, sizeof(config));
     config.rx_buffer = f->rx; config.rx_capacity = sizeof(f->rx);
     config.tx_buffer = f->tx; config.tx_capacity = sizeof(f->tx);
+    config.sub_mcu_slots = f->versions; config.sub_mcu_capacity = 2;
     config.events = f->queue; config.event_capacity = 2; config.idle_timeout_ms = 100;
     config.lock = lock_state; config.unlock = unlock_state; config.sync_user = f;
     config.tx_lock = lock_tx; config.tx_unlock = unlock_tx; config.tx_user = f;
@@ -231,6 +239,66 @@ static void master_and_day_night(void)
     puts("PASS master snapshot, zero interval, startup repeated notifications, ages/wrap and day/night validity");
 }
 
+static void sub_mcu_versions(void)
+{
+    fixture_t f, disabled;
+    za_proto_sub_mcu_snapshot_t snapshot, unchanged;
+    za_proto_canbox_t canbox;
+    za_proto_service_stats_t stats;
+    za_proto_service_config_t config;
+    uint8_t maximum[257];
+    const uint8_t both[] = {3,4,'M','A','I','N',5,4,1,'1','.','0',5,4,2,'2','.','0'};
+    const uint8_t repeated[] = {5,2,1,'A',5,3,1,0,'Z'};
+    const uint8_t full[] = {5,2,3,'X'};
+    const uint8_t invalid[] = {5,2,0,'X',5,0};
+    const uint8_t empty[] = {5,1,2};
+    const uint8_t broken[] = {5,2,1,'Q',5,9,2};
+    init(&f,0); init(&disabled,0);
+    memset(&snapshot,0xa5,sizeof(snapshot)); unchanged = snapshot;
+    assert(za_proto_service_get_sub_mcu(&f.service,1,&snapshot) == ZA_PROTO_DONE &&
+        memcmp(&snapshot,&unchanged,sizeof(snapshot)) == 0);
+    feed(&f,3,both,sizeof(both),UINT32_MAX-3u);
+    assert(za_proto_service_get_sub_mcu(&f.service,1,&snapshot) == ZA_PROTO_OK &&
+        snapshot.mcu_id == 1 && snapshot.version_length == 3 && memcmp(snapshot.version,"1.0",3) == 0);
+    assert(za_proto_service_get_sub_mcu(&f.service,2,&snapshot) == ZA_PROTO_OK &&
+        memcmp(snapshot.version,"2.0",3) == 0);
+    assert(za_proto_service_get_canbox(&f.service,&canbox) == ZA_PROTO_OK &&
+        canbox.present == 4 && memcmp(canbox.version,"MAIN",4) == 0);
+    feed(&f,3,repeated,sizeof(repeated),2);
+    assert(za_proto_service_get_sub_mcu(&f.service,1,&snapshot) == ZA_PROTO_OK &&
+        snapshot.version_length == 2 && snapshot.version[0] == 0 && snapshot.version[1] == 'Z' && snapshot.version[2] == 0);
+    assert(za_proto_service_get_sub_mcu(&f.service,2,&snapshot) == ZA_PROTO_OK &&
+        snapshot.age_ms == 6 && memcmp(snapshot.version,"2.0",3) == 0);
+    feed(&f,3,full,sizeof(full),3);
+    assert(za_proto_service_get_sub_mcu(&f.service,3,&snapshot) == ZA_PROTO_DONE);
+    feed(&f,3,invalid,sizeof(invalid),4);
+    feed(&f,1,repeated,sizeof(repeated),5); /* KEY05 in vehicle data cannot update versions. */
+    feed(&f,3,broken,sizeof(broken),6);
+    assert(za_proto_service_get_stats(&f.service,&stats) == ZA_PROTO_OK &&
+        stats.sub_mcu_updates == 4 && stats.sub_mcu_drops == 1);
+    feed(&f,3,empty,sizeof(empty),7);
+    assert(za_proto_service_get_sub_mcu(&f.service,2,&snapshot) == ZA_PROTO_OK &&
+        snapshot.version_length == 0 && snapshot.version[0] == 0 && snapshot.age_ms == 0);
+    maximum[0] = 5; maximum[1] = 255; maximum[2] = 1;
+    memset(maximum+3,0xa5,254); maximum[3] = 0; maximum[256] = 255;
+    feed(&f,3,maximum,sizeof(maximum),8);
+    assert(za_proto_service_get_sub_mcu(&f.service,1,&snapshot) == ZA_PROTO_OK &&
+        snapshot.version_length == 254 && snapshot.version[0] == 0 && snapshot.version[253] == 255);
+    assert(za_proto_service_get_sub_mcu(&f.service,0,&snapshot) == ZA_PROTO_ERR_ARGUMENT &&
+        za_proto_service_get_sub_mcu(NULL,1,&snapshot) == ZA_PROTO_ERR_ARGUMENT &&
+        za_proto_service_get_sub_mcu(&f.service,1,NULL) == ZA_PROTO_ERR_ARGUMENT);
+    config = disabled.service.config;
+    config.sub_mcu_slots = NULL; config.sub_mcu_capacity = 0;
+    assert(za_proto_service_init(&disabled.service,&config) == ZA_PROTO_OK);
+    feed(&disabled,3,both,sizeof(both),1);
+    assert(za_proto_service_get_sub_mcu(&disabled.service,1,&snapshot) == ZA_PROTO_ERR_CAPACITY);
+    config.sub_mcu_capacity = 1;
+    assert(za_proto_service_init(&disabled.service,&config) == ZA_PROTO_ERR_ARGUMENT);
+    config.sub_mcu_slots = f.versions; config.sub_mcu_capacity = SIZE_MAX;
+    assert(za_proto_service_init(&disabled.service,&config) == ZA_PROTO_ERR_ARGUMENT);
+    puts("PASS per-ID child versions, binary/empty values, independent parent, full cache, wrap, disabled cache and bad configuration");
+}
+
 static void events(void)
 {
     fixture_t f;
@@ -293,7 +361,7 @@ static void timeout_and_metadata(void)
 }
 int main(void)
 {
-    states(); charging_and_sensor(); master_and_day_night(); events(); transmission(); timeout_and_metadata();
+    states(); charging_and_sensor(); master_and_day_night(); sub_mcu_versions(); events(); transmission(); timeout_and_metadata();
     puts("All service contract tests passed.");
     return 0;
 }

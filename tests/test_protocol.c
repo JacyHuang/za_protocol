@@ -225,6 +225,49 @@ static void test_master_and_day_night(void)
     }
 }
 
+static void test_sub_mcu_version(void)
+{
+    static const uint8_t child_golden[] = {90,79,100,3,0,7,0,5,5,1,86,49,46,48,118,201};
+    uint8_t payload[260], out[280], value[255];
+    size_t used, length;
+    unsigned id;
+    za_proto_frame_t frame;
+    za_proto_iterator_t it;
+    za_proto_item_t item;
+    za_proto_sub_mcu_version_t sub;
+    CHECK(za_proto_frame_decode(child_golden,sizeof(child_golden),NULL,&frame) == ZA_PROTO_OK);
+    CHECK(za_proto_iterator_init(&it,&frame) == ZA_PROTO_OK && za_proto_iterator_next(&it,&item) == ZA_PROTO_OK);
+    CHECK(za_proto_canbox_sub_mcu_decode(&item,&sub) == ZA_PROTO_OK && sub.content_valid &&
+        sub.mcu_id == 1 && sub.version_length == 4 && memcmp(sub.version,"V1.0",4) == 0);
+    CHECK(za_proto_frame_encode(0x64,3,0,child_golden+7,7,out,sizeof(out),&length) == ZA_PROTO_OK &&
+        length == sizeof(child_golden) && memcmp(out,child_golden,length) == 0);
+    for (id = 1; id <= 255; ++id)
+    {
+        value[0] = (uint8_t)id;
+        memset(value+1,0xa5,sizeof(value)-1);
+        value[1] = 0; value[254] = 255;
+        used = 0;
+        CHECK(za_proto_tlv_append(payload,sizeof(payload),&used,5,value,sizeof(value)) == ZA_PROTO_OK);
+        CHECK(za_proto_frame_encode(0,3,0,payload,used,out,sizeof(out),&length) == ZA_PROTO_OK);
+        CHECK(za_proto_frame_decode(out,length,NULL,&frame) == ZA_PROTO_OK);
+        CHECK(za_proto_iterator_init(&it,&frame) == ZA_PROTO_OK && za_proto_iterator_next(&it,&item) == ZA_PROTO_OK);
+        CHECK(za_proto_canbox_sub_mcu_decode(&item,&sub) == ZA_PROTO_OK && sub.content_valid &&
+            sub.mcu_id == id && sub.version_length == 254 && sub.version[0] == 0 && sub.version[253] == 255);
+    }
+    value[0] = 0;
+    item.key = 5; item.value = value; item.length = 1;
+    CHECK(za_proto_canbox_sub_mcu_decode(&item,&sub) == ZA_PROTO_OK && !sub.content_valid && sub.mcu_id == 0);
+    value[0] = 255;
+    CHECK(za_proto_canbox_sub_mcu_decode(&item,&sub) == ZA_PROTO_OK && sub.content_valid && sub.version_length == 0);
+    item.length = 0; item.value = NULL;
+    CHECK(za_proto_canbox_sub_mcu_decode(&item,&sub) == ZA_PROTO_OK && !sub.content_valid && sub.raw.length == 0);
+    item.length = 1;
+    CHECK(za_proto_canbox_sub_mcu_decode(&item,&sub) == ZA_PROTO_ERR_ARGUMENT);
+    item.length = 0; item.key = 4;
+    CHECK(za_proto_canbox_sub_mcu_decode(&item,&sub) == ZA_PROTO_ERR_ARGUMENT &&
+        za_proto_canbox_sub_mcu_decode(NULL,&sub) == ZA_PROTO_ERR_ARGUMENT);
+}
+
 static void test_cruise_control(void)
 {
     static const uint8_t pc_cruise[] = {0x5a,0x4f,0x4d,1,0,5,0,0x1d,3,1,0x34,0x12,0x39,0xfa};
@@ -424,6 +467,7 @@ static void test_received_key_lengths(void)
     za_proto_item_t item;
     za_proto_vehicle_t v;
     za_proto_canbox_t c;
+    za_proto_sub_mcu_version_t sub;
     za_proto_sensor_t sensor;
     za_proto_master_t master;
     za_proto_upgrade_t u;
@@ -431,7 +475,7 @@ static void test_received_key_lengths(void)
     memset(value, 0xa5, sizeof(value));
     for (command = 1; command <= 5; ++command)
     {
-        for (key = 1; key <= (command == 1 ? 35u : command == 2 ? 5u : command == 3 ? 4u : command == 4 ? 1u : 3u); ++key)
+        for (key = 1; key <= (command == 1 ? 35u : command == 2 ? 5u : command == 3 ? 5u : command == 4 ? 1u : 3u); ++key)
         {
             for (length = 0; length <= 255; ++length)
             {
@@ -501,10 +545,21 @@ static void test_received_key_lengths(void)
                 }
                 else if (command == 3)
                 {
+                    if (key == ZA_PROTO_C_SUB_MCU_VERSION)
+                    {
+                        CHECK(za_proto_canbox_decode(&f, &c) == ZA_PROTO_OK && c.present == 0);
+                        CHECK(za_proto_canbox_sub_mcu_decode(&item, &sub) == ZA_PROTO_OK);
+                        CHECK(sub.raw.length == length && sub.content_valid == (length != 0));
+                        CHECK(sub.version_length == (length ? length - 1u : 0u));
+                        CHECK(!length || (sub.mcu_id == 0xa5 && sub.version == item.value + 1));
+                    }
+                    else
+                    {
                     CHECK(za_proto_canbox_decode(&f, &c) == ZA_PROTO_OK && c.lengths[key - 1] == length);
                     CHECK(c.present == (1u << (key - 1)));
                     if (key == ZA_PROTO_C_VERSION) CHECK(memcmp(c.version, value, length) == 0);
                     if (key == ZA_PROTO_C_FIRMWARE_NAME) CHECK(memcmp(c.firmware_name, value, length) == 0);
+                    }
                 }
                 else
                 {
@@ -718,6 +773,7 @@ int main(void)
     RUN(test_main_battery_and_fault_code);
     RUN(test_charging_and_sensor);
     RUN(test_master_and_day_night);
+    RUN(test_sub_mcu_version);
     RUN(test_cruise_control);
     RUN(test_outside_temperature);
     RUN(test_tenths_and_water_int16);

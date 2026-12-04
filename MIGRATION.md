@@ -75,3 +75,16 @@ CMD05心跳计数按最新DOCX修正为4字节；不接受旧2字节作为有效
 心跳定时、uint32计数递增/回绕、设置0关闭和主动上报由项目负责，port仍只处理UART。
 .NET固定宽度ABI仍为2，WinForms更新到V1.13。上位机周期心跳模拟默认关闭，
 启动完成后的自动CANBox报告默认开启，厂商/车型必含，版本号/升级文件名采用勾选配置。
+
+## 0.5.0：子 MCU 版本
+
+CANBox新增ZA_PROTO_C_SUB_MCU_VERSION(KEY05)。基础za_proto_canbox_t仍保存原有四类元数据；
+子MCU通过za_proto_canbox_sub_mcu_decode逐项解析，避免多个ID被一个版本字段覆盖。
+该借用视图携带raw、content_valid、mcu_id、version_length和version指针。
+
+需要状态缓存的项目在config.sub_mcu_slots/sub_mcu_capacity中提供长期存储，
+调用za_proto_service_get_sub_mcu按ID读取快照。默认不开缓存，不引入堆分配。
+配置及统计结构体新增字段，所有C调用者与库一起重新编译；.NET固定宽度ABI仍为2。
+配置应先用{0}或memset整体清零；旧项目逐字段赋值时，也要把新增槽指针和容量置0或正确配置。
+WinForms V1.14在05行支持01,V1.0;02,V2.0输入，分号仅为工具输入分隔符，
+线上是多个独立KEY05。原始版本含分号或非ASCII字节时用hex:。

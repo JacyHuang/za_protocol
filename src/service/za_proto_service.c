@@ -128,9 +128,33 @@ static void merge_sensor(za_proto_service_t *s, const za_proto_frame_t *frame)
         ++s->sensor_revision;
     }
 }
+static void cache_sub_mcu(za_proto_service_t *s, const za_proto_item_t *item)
+{
+    za_proto_sub_mcu_version_t value;
+    za_proto_sub_mcu_slot_t *slot = NULL, *empty = NULL;
+    size_t i;
+    if (!s->config.sub_mcu_capacity) { return; }
+    if (za_proto_canbox_sub_mcu_decode(item, &value) != ZA_PROTO_OK || !value.content_valid) { return; }
+    for (i = 0; i < s->config.sub_mcu_capacity; ++i)
+    {
+        za_proto_sub_mcu_slot_t *candidate = &s->config.sub_mcu_slots[i];
+        if (candidate->mcu_id == value.mcu_id) { slot = candidate; break; }
+        if (!candidate->mcu_id && !empty) { empty = candidate; }
+    }
+    if (!slot) { slot = empty; }
+    if (!slot) { ++s->stats.sub_mcu_drops; return; }
+    slot->mcu_id = value.mcu_id;
+    slot->version_length = value.version_length;
+    memset(slot->version, 0, sizeof(slot->version));
+    if (value.version_length) { memcpy(slot->version, value.version, value.version_length); }
+    slot->received_at_ms = s->now_ms;
+    ++s->stats.sub_mcu_updates;
+}
 static void merge_canbox(za_proto_service_t *s, const za_proto_frame_t *frame)
 {
     za_proto_canbox_t delta;
+    za_proto_iterator_t it;
+    za_proto_item_t item;
     unsigned i;
     if (za_proto_canbox_decode(frame, &delta) != ZA_PROTO_OK) { return; }
     for (i = 0; i < 4; ++i)
@@ -143,6 +167,13 @@ static void merge_canbox(za_proto_service_t *s, const za_proto_frame_t *frame)
         else { memcpy(s->canbox.firmware_name, delta.firmware_name, sizeof(delta.firmware_name)); }
     }
     s->canbox.present |= delta.present;
+    if (s->config.sub_mcu_capacity && za_proto_iterator_init(&it, frame) == ZA_PROTO_OK)
+    {
+        while (za_proto_iterator_next(&it, &item) == ZA_PROTO_OK)
+        {
+            if (item.key == ZA_PROTO_C_SUB_MCU_VERSION) { cache_sub_mcu(s, &item); }
+        }
+    }
 }
 static void button_event(za_proto_service_t *s, uint8_t id, const uint8_t *data)
 {
@@ -211,11 +242,17 @@ za_proto_result_t za_proto_service_init(za_proto_service_t *s, const za_proto_se
     za_proto_result_t result;
     if (!s || !config || (!!config->lock != !!config->unlock) ||
         (!!config->tx_lock != !!config->tx_unlock) ||
-        (config->event_capacity && !config->events)) { return ZA_PROTO_ERR_ARGUMENT; }
+        (config->event_capacity && !config->events) ||
+        (config->sub_mcu_capacity && !config->sub_mcu_slots) ||
+        config->sub_mcu_capacity > SIZE_MAX / sizeof(za_proto_sub_mcu_slot_t)) { return ZA_PROTO_ERR_ARGUMENT; }
     /* Do not publish a partially initialized configuration on init failure. */
     if (!config->rx_buffer || config->rx_capacity < ZA_PROTO_FRAME_OVERHEAD) { return ZA_PROTO_ERR_ARGUMENT; }
     memset(s, 0, sizeof(*s));
     s->config = *config;
+    if (config->sub_mcu_capacity)
+    {
+        memset(config->sub_mcu_slots, 0, config->sub_mcu_capacity * sizeof(za_proto_sub_mcu_slot_t));
+    }
     result = za_proto_parser_init(&s->parser, config->rx_buffer, config->rx_capacity,
         config->crypto, receive_frame, receive_error, s);
     return result;
@@ -304,6 +341,27 @@ za_proto_result_t za_proto_service_get_sensor(const za_proto_service_t *s, za_pr
     out->light_age_ms = s->sensor.present ? clock_now(s) - s->sensor_received_at_ms : UINT32_MAX;
     state_unlock(s);
     return ZA_PROTO_OK;
+}
+za_proto_result_t za_proto_service_get_sub_mcu(const za_proto_service_t *s, uint8_t mcu_id, za_proto_sub_mcu_snapshot_t *out)
+{
+    size_t i;
+    za_proto_result_t result = ZA_PROTO_DONE;
+    if (!s || !out || !mcu_id) { return ZA_PROTO_ERR_ARGUMENT; }
+    state_lock(s);
+    if (!s->config.sub_mcu_capacity) { result = ZA_PROTO_ERR_CAPACITY; }
+    for (i = 0; i < s->config.sub_mcu_capacity; ++i)
+    {
+        const za_proto_sub_mcu_slot_t *slot = &s->config.sub_mcu_slots[i];
+        if (slot->mcu_id != mcu_id) { continue; }
+        out->mcu_id = slot->mcu_id;
+        out->version_length = slot->version_length;
+        memcpy(out->version, slot->version, sizeof(out->version));
+        out->age_ms = clock_now(s) - slot->received_at_ms;
+        result = ZA_PROTO_OK;
+        break;
+    }
+    state_unlock(s);
+    return result;
 }
 za_proto_result_t za_proto_service_get_canbox(const za_proto_service_t *s, za_proto_canbox_t *out)
 {

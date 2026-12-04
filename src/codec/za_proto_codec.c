@@ -477,6 +477,27 @@ za_proto_result_t za_proto_sensor_decode(const za_proto_frame_t *f, za_proto_sen
     return ZA_PROTO_OK;
 }
 
+za_proto_result_t za_proto_canbox_sub_mcu_decode(const za_proto_item_t *item, za_proto_sub_mcu_version_t *version)
+{
+    za_proto_sub_mcu_version_t value;
+    if (!item || !version || item->key != ZA_PROTO_C_SUB_MCU_VERSION ||
+        (!item->value && item->length))
+    {
+        return ZA_PROTO_ERR_ARGUMENT;
+    }
+    memset(&value, 0, sizeof(value));
+    value.raw = *item;
+    if (item->length)
+    {
+        value.mcu_id = item->value[0];
+        value.version_length = (uint8_t)(item->length - 1u);
+        value.version = item->value + 1;
+        value.content_valid = value.mcu_id != 0;
+    }
+    *version = value;
+    return ZA_PROTO_OK;
+}
+
 za_proto_result_t za_proto_canbox_decode(const za_proto_frame_t *f, za_proto_canbox_t *canbox)
 {
     za_proto_canbox_t c;

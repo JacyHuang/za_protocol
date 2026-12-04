@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 
-#define ZA_PROTO_SERVICE_VERSION "0.4.0"
+#define ZA_PROTO_SERVICE_VERSION "0.5.0"
 #define ZA_PROTO_VEHICLE_KEY_COUNT 35u
 
 typedef void (*za_proto_sync_fn)(void *user);
@@ -41,6 +41,22 @@ typedef struct
     uint32_t age_ms[3]; /* 未收到时UINT32_MAX；仅记录值，不产生自动应答 */
 } za_proto_master_snapshot_t;
 
+/* 可选的调用者存储。初始化后由服务独占写入，外部通过getter读取。 */
+typedef struct
+{
+    uint8_t mcu_id; /* 0表示空槽 */
+    uint8_t version_length;
+    uint8_t version[ZA_PROTO_MAX_SUB_MCU_VERSION];
+    uint32_t received_at_ms;
+} za_proto_sub_mcu_slot_t;
+typedef struct
+{
+    uint8_t mcu_id;
+    uint8_t version_length;
+    uint8_t version[ZA_PROTO_MAX_SUB_MCU_VERSION]; /* 自有副本，不补NUL */
+    uint32_t age_ms;
+} za_proto_sub_mcu_snapshot_t;
+
 typedef struct
 {
     uint8_t frame_id, button, action, sequence;
@@ -51,6 +67,7 @@ typedef struct
     uint32_t frames, crc_errors, length_errors, encrypted_frames, timeouts;
     uint32_t button_events, event_drops;
     uint8_t last_frame_id;
+    uint32_t sub_mcu_updates, sub_mcu_drops; /* 缓存更新/容量不足次数；禁用缓存不计drop */
 } za_proto_service_stats_t;
 
 typedef void (*za_proto_event_fn)(void *user, const za_proto_event_t *event);
@@ -78,6 +95,8 @@ typedef struct
     za_proto_observe_fn on_frame;
     za_proto_error_fn on_error;
     void *user;
+    za_proto_sub_mcu_slot_t *sub_mcu_slots; /* 可选，容量0禁用缓存，仍提供on_frame */
+    size_t sub_mcu_capacity;
 } za_proto_service_config_t;
 
 /* Caller-owned, no heap and no OS. One serialized RX owner per instance.
@@ -109,6 +128,8 @@ za_proto_result_t za_proto_service_tick(za_proto_service_t *service, uint32_t no
 za_proto_result_t za_proto_service_get_vehicle(const za_proto_service_t *service, za_proto_vehicle_snapshot_t *out);
 za_proto_result_t za_proto_service_get_master(const za_proto_service_t *service, za_proto_master_snapshot_t *out);
 za_proto_result_t za_proto_service_get_sensor(const za_proto_service_t *service, za_proto_sensor_snapshot_t *out);
+/* 已缓存返回OK；未收到返回DONE（out不变）；缓存未配置返回CAPACITY；ID0非法。 */
+za_proto_result_t za_proto_service_get_sub_mcu(const za_proto_service_t *service, uint8_t mcu_id, za_proto_sub_mcu_snapshot_t *out);
 za_proto_result_t za_proto_service_get_canbox(const za_proto_service_t *service, za_proto_canbox_t *out);
 za_proto_result_t za_proto_service_get_stats(const za_proto_service_t *service, za_proto_service_stats_t *out);
 int za_proto_vehicle_field_ok(const za_proto_vehicle_snapshot_t *snapshot, uint8_t key);

@@ -201,3 +201,23 @@ Authority: D:/project/za/za_protocol_tools; corrected DOCX SHA-256:
   the115200 8N1 link (about61%); timing/cadence remains unchanged.
 - Markdown is checked against the corrected DOCX. No board/firmware test or D21
   submodule update is claimed for this host/library revision.
+
+## Sub-MCU version update - 2026-12-04
+
+DOCX SHA-256:06e9b6a007c6d70bf0158b4cc3ac560aea18c88062dee52c86f1ba7c64abc312.
+
+- CANBox KEY05 uses1-byte ID01..FF plus0..254 raw version bytes; no NUL terminator
+  or character encoding is inferred. Independent fixed frame and all IDs/widths pass.
+- Optional per-ID cache tests cover multiple IDs in one frame, last same-ID report,
+  raw NUL/non-ASCII data,254-byte storage/copy, empty versions, parent version isolation,
+  full-cache drops, known-ID refresh, uint32 age wrap and locked getters from on_frame.
+- Disabled cache, invalid ID0, missing ID, bad pointer/capacity and malformed whole-frame
+  rejection pass. No fixed255-entry table, heap allocation or new OS API is used.
+- MSVC x64/x86:18 codec groups, state/event contracts, C++ linkage, baremetal examples
+  and UART-only Luban mocks pass. Real .NET x64/x86 process tests pass.
+- Default host build,90 self-tests, UI smoke flows and embedded x86 runtime pass.
+  UI tests cover multiple configured sub-MCUs, individual254-byte maxima and automatic
+  CMD03 reporting after CMD05 startup notifications. Existing upgrade/heartbeat flows pass.
+- Legacy portable x64 C/C++15-group regression passes.
+- Protocol Markdown and snapshots are updated from the new DOCX. No D21 firmware,
+  submodule revision change or physical UART test is claimed for this update.

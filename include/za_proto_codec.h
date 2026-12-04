@@ -14,6 +14,7 @@ extern "C" {
 #define ZA_PROTO_MAX_PAYLOAD 65535u
 #define ZA_PROTO_MAX_KEY_LENGTH 255u
 #define ZA_PROTO_MAX_FIRMWARE_DATA 248u
+#define ZA_PROTO_MAX_SUB_MCU_VERSION 254u
 
 enum
 {
@@ -97,7 +98,8 @@ enum
     ZA_PROTO_C_VENDOR = 1,
     ZA_PROTO_C_MODEL = 2,
     ZA_PROTO_C_VERSION = 3,
-    ZA_PROTO_C_FIRMWARE_NAME = 4
+    ZA_PROTO_C_FIRMWARE_NAME = 4,
+    ZA_PROTO_C_SUB_MCU_VERSION = 5
 };
 enum
 {
@@ -297,6 +299,15 @@ typedef struct
     uint8_t version[ZA_PROTO_MAX_KEY_LENGTH];
     uint8_t firmware_name[ZA_PROTO_MAX_KEY_LENGTH];
 } za_proto_canbox_t;
+/* KEY05 可重复上报不同MCU；本视图借用原始item内存，不分配版本表。 */
+typedef struct
+{
+    uint8_t mcu_id;
+    uint8_t version_length;
+    const uint8_t *version;
+    uint8_t content_valid; /* KEY长度>=1且ID为01..FF；N可为0 */
+    za_proto_item_t raw;
+} za_proto_sub_mcu_version_t;
 typedef struct
 {
     uint8_t present; /* bit0: KEY01；缺失与有效零值分开 */
@@ -327,6 +338,9 @@ typedef struct
 } za_proto_upgrade_t;
 za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *frame, za_proto_vehicle_t *vehicle);
 za_proto_result_t za_proto_canbox_decode(const za_proto_frame_t *frame, za_proto_canbox_t *canbox);
+/* 仅接收CANBox KEY05；错误KEY/无效指针返回ARGUMENT，字段合法性看content_valid。
+ * 原始字节保留；version仅在原item有效期间可用，不补NUL。 */
+za_proto_result_t za_proto_canbox_sub_mcu_decode(const za_proto_item_t *item, za_proto_sub_mcu_version_t *version);
 /* 与车辆便捷视图相同：记录实际长度，未知KEY跳过，重复KEY最后一次覆盖。 */
 za_proto_result_t za_proto_sensor_decode(const za_proto_frame_t *frame, za_proto_sensor_t *sensor);
 /* 只解析通知；周期调度和收到启动完成后的厂商上报留在项目层。 */

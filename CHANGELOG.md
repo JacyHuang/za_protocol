@@ -1,5 +1,14 @@
 # Changes
 
+## 0.5.0 - 2026-12-04
+
+- Add CANBox KEY05: sub-MCU ID01..FF followed by0..254 raw version bytes.
+- Add za_proto_canbox_sub_mcu_decode borrowed views; base CANBox metadata remains separate.
+- Add optional caller-owned per-ID version slots and za_proto_service_get_sub_mcu snapshots.
+- Full caches retain existing IDs, count drops and still refresh known IDs. No heap or platform dependency added.
+- Validate IDs, all received lengths, binary data, multiple IDs, repeated updates, empty versions and cache bounds.
+- Service configuration/stat layouts change; rebuild C callers. Fixed-width .NET ABI remains2.
+
 ## 0.4.0 - 2026-12-04
 
 - Sync corrected DOCX: CMD05 master notifications use4-byte heartbeat count,4-byte interval and1-byte startup status.
