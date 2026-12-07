@@ -169,11 +169,32 @@ if (za_proto_service_get_master(&service, &master) == ZA_PROTO_OK) {
 车辆KEY23为明确的白天/黑夜模式，直接读取车辆快照的day_night（0/1）。
 不从传感器光照推断模式或添加未定义阈值。
 
+### 功能开关、数值参数及事件
+
+CMD05/KEY04是8字节功能开关，`master.value.function_switches`保留完整64位，
+`master.valid & 0x08`表示长度有效。KEY05包含类型1字节、识别码2字节和原始内容。
+已定义ID0001/0002均为UINT16，轮胎尺寸按英寸x10、减速比按x10。
+`master.valid & 0x10/0x20`分别判断参数有效，值为`tire_size_tenths_inch`和`reduction_ratio_tenths`；
+age_ms[4/5]分别记录参数年龄。错误类型或长度会清除对应有效位，不影响另一参数。
+其它识别码可在on_frame中遍历，使用`za_proto_master_value_decode`取得借用视图；
+先检查content_valid，文本/字节数组按实际长度使用。INT64/UINT64始终8字节，不依赖平台long宽度。
+
+KEY06固定3字节：uint16LE事件ID＋状态；ID0001为清空本次里程，0空闲、1活动。
+初始化时配置`config.on_master_event`，在完整状态提交且解锁后逐条通知项目。
+项目仅在所需的事件ID和活动状态下执行业务；不能把空闲通知也当清空。
+事件不作为可覆盖状态缓存，无协议事件序号可供去重；相同通知再次收到仍回调。
+回调中的event/raw借用指针只到返回前有效，需要排队时复制所需字段，不能重入feed/tick。
+未配置回调时仍可通过on_frame自行解析；不创建线程，不自动清空里程或发送ACK。
+所有新增字段都是主机→MCU通知，DOCX没有定义读取命令、保存结果或重发事务。
+
 ## 子 MCU 版本
 
 CANBox CMD03/KEY05 是1字节子MCU ID(01..FF)加版本原始字节，版本最多254字节。
 KEY03的版本信息保持独立。帧内可逐个遍历KEY05：za_proto_canbox_sub_mcu_decode
 返回借用视图和content_valid，不分配内存、不添加NUL；指针只在原item有效期间可用。
+
+收到合法ID但版本长度0，表示该子MCU脱离主MCU通信，清空该ID的旧版本。
+getter返回OK且version_length==0表示明确离线；返回DONE表示未收到，二者不能混同。
 
 需要UI读取最新版本时，在初始化前提供预计数量的缓存槽：
 

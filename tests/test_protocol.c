@@ -766,6 +766,43 @@ static void test_maximum_payload(void)
 #endif
 }
 
+static void test_master_extensions(void)
+{
+    static const uint8_t payload[] = {4,8,63,0,0,0,0,0,0,128,
+        5,5,4,1,0,185,0,5,5,4,2,0,125,0,6,3,1,0,1};
+    static const uint8_t widths[] = {0,1,1,2,2,4,4,8,8};
+    za_proto_frame_t frame; za_proto_master_t master;
+    za_proto_master_value_t value; za_proto_master_event_t event;
+    za_proto_item_t item; uint8_t bytes[255], wire[80]; size_t used;
+    unsigned type, length;
+    CHECK(za_proto_frame_encode(7,5,0,payload,sizeof(payload),wire,sizeof(wire),&used)==ZA_PROTO_OK);
+    CHECK(za_proto_frame_decode(wire,used,NULL,&frame)==ZA_PROTO_OK);
+    CHECK(za_proto_master_decode(&frame,&master)==ZA_PROTO_OK && master.present==0x38);
+    CHECK(master.function_switches[0]==63 && master.function_switches[7]==128 &&
+        master.tire_size_tenths_inch==185 && master.reduction_ratio_tenths==125);
+    memset(bytes,255,sizeof(bytes)); item.key=5; item.value=bytes;
+    for(type=0;type<=9;++type) for(length=0;length<=255;++length)
+    {
+        bytes[0]=(uint8_t)type; bytes[1]=0x34; bytes[2]=0x12; item.length=(uint8_t)length;
+        CHECK(za_proto_master_value_decode(&item,&value)==ZA_PROTO_OK);
+        CHECK(value.content_valid == (length>=3 && type<9 && (type==0 || length==3u+widths[type])));
+        CHECK(value.raw.length==length);
+    }
+    item.key=6;
+    for(length=0;length<=255;++length)
+    {
+        item.length=(uint8_t)length;
+        CHECK(za_proto_master_event_decode(&item,&event)==ZA_PROTO_OK && event.content_valid==(length==3));
+    }
+    item.length=3; bytes[0]=1; bytes[1]=0; bytes[2]=0;
+    CHECK(za_proto_master_event_decode(&item,&event)==ZA_PROTO_OK && event.id==1 && event.state==0);
+    bytes[2]=127;
+    CHECK(za_proto_master_event_decode(&item,&event)==ZA_PROTO_OK && event.state==127);
+    item.value=NULL;
+    CHECK(za_proto_master_event_decode(&item,&event)==ZA_PROTO_ERR_ARGUMENT);
+    CHECK(za_proto_master_value_decode(&item,&value)==ZA_PROTO_ERR_ARGUMENT);
+}
+
 int main(void)
 {
     RUN(test_crc_and_golden);
@@ -773,6 +810,7 @@ int main(void)
     RUN(test_main_battery_and_fault_code);
     RUN(test_charging_and_sensor);
     RUN(test_master_and_day_night);
+    RUN(test_master_extensions);
     RUN(test_sub_mcu_version);
     RUN(test_cruise_control);
     RUN(test_outside_temperature);

@@ -86,27 +86,29 @@ static void merge_vehicle(za_proto_service_t *s, const za_proto_frame_t *frame)
 static void merge_master(za_proto_service_t *s, const za_proto_frame_t *frame)
 {
     za_proto_master_t delta;
+    static const size_t offsets[] = {
+        offsetof(za_proto_master_t, heartbeat_count), offsetof(za_proto_master_t, heartbeat_interval_ms),
+        offsetof(za_proto_master_t, system_started), offsetof(za_proto_master_t, function_switches),
+        offsetof(za_proto_master_t, tire_size_tenths_inch), offsetof(za_proto_master_t, reduction_ratio_tenths)};
+    static const uint8_t sizes[] = {4,4,1,8,2,2}, widths[] = {4,4,1,8,5,5};
     unsigned i;
     if (za_proto_master_decode(frame, &delta) != ZA_PROTO_OK) { return; }
     s->master_updated = delta.present;
     s->master_changed = 0;
-    for (i = 0; i < 3; ++i)
+    for (i = 0; i < ZA_PROTO_MASTER_FIELD_COUNT; ++i)
     {
         uint8_t bit = (uint8_t)(1u << i);
-        uint32_t previous, value;
+        uint8_t *previous = (uint8_t *)&s->master + offsets[i];
+        const uint8_t *value = (const uint8_t *)&delta + offsets[i];
         if (!(delta.present & bit)) { continue; }
-        previous = i == 0 ? s->master.heartbeat_count :
-            i == 1 ? s->master.heartbeat_interval_ms : s->master.system_started;
-        value = i == 0 ? delta.heartbeat_count :
-            i == 1 ? delta.heartbeat_interval_ms : delta.system_started;
         if (!(s->master.present & bit) || s->master.lengths[i] != delta.lengths[i] ||
-            previous != value) { s->master_changed |= bit; }
-        if (i == 0) { s->master.heartbeat_count = value; }
-        else if (i == 1) { s->master.heartbeat_interval_ms = value; }
-        else { s->master.system_started = (uint8_t)value; }
+            memcmp(previous, value, sizes[i]) ||
+            (i >= 4u && s->master.value_types[i-4u] != delta.value_types[i-4u])) { s->master_changed |= bit; }
+        memcpy(previous, value, sizes[i]);
+        if (i >= 4u) { s->master.value_types[i-4u] = delta.value_types[i-4u]; }
         s->master.lengths[i] = delta.lengths[i];
         s->master_received_at_ms[i] = s->now_ms;
-        if (delta.lengths[i] == (i == 2 ? 1u : 4u)) { s->master_valid |= bit; }
+        if (delta.lengths[i] == widths[i] && (i < 4u || delta.value_types[i-4u] == ZA_PROTO_VALUE_U16)) { s->master_valid |= bit; }
         else { s->master_valid &= (uint8_t)~bit; }
     }
     s->master.present |= delta.present;
@@ -224,6 +226,16 @@ static void receive_frame(void *user, const za_proto_frame_t *frame)
             }
         }
     }
+    if (frame->command == ZA_PROTO_CMD_MASTER && s->config.on_master_event)
+    {
+        (void)za_proto_iterator_init(&it, frame);
+        while (za_proto_iterator_next(&it, &item) == ZA_PROTO_OK)
+        {
+            za_proto_master_event_t event;
+            if (item.key == ZA_PROTO_M_EVENT && za_proto_master_event_decode(&item, &event) == ZA_PROTO_OK && event.content_valid)
+                { s->config.on_master_event(s->config.user, &event); }
+        }
+    }
     if (s->config.on_frame) { s->config.on_frame(s->config.user, frame); }
 }
 static void receive_error(void *user, za_proto_result_t error)
@@ -321,7 +333,7 @@ za_proto_result_t za_proto_service_get_master(const za_proto_service_t *s, za_pr
     out->value = s->master; out->valid = s->master_valid;
     out->updated = s->master_updated; out->changed = s->master_changed;
     out->revision = s->master_revision;
-    for (i = 0; i < 3; ++i)
+    for (i = 0; i < ZA_PROTO_MASTER_FIELD_COUNT; ++i)
     {
         out->age_ms[i] = (s->master.present & (1u << i)) ?
             now - s->master_received_at_ms[i] : UINT32_MAX;

@@ -417,7 +417,22 @@ za_proto_result_t za_proto_master_decode(const za_proto_frame_t *f, za_proto_mas
     }
     while (za_proto_iterator_next(&it, &item) == ZA_PROTO_OK)
     {
-        if (item.key >= 1u && item.key <= 3u)
+        if (item.key == ZA_PROTO_M_VALUE)
+        {
+            za_proto_master_value_t v;
+            if (za_proto_master_value_decode(&item, &v) == ZA_PROTO_OK && item.length >= 3u &&
+                (v.id == ZA_PROTO_VALUE_TIRE_SIZE || v.id == ZA_PROTO_VALUE_REDUCTION_RATIO))
+            {
+                unsigned index = v.id == ZA_PROTO_VALUE_TIRE_SIZE ? 4u : 5u;
+                za_proto_item_t data = {0, v.data_length, v.data};
+                value.present |= (uint8_t)(1u << index);
+                value.lengths[index] = item.length;
+                value.value_types[index - 4u] = v.type;
+                if (index == 4u) { value.tire_size_tenths_inch = (uint16_t)read_item_number(&data, 2); }
+                else { value.reduction_ratio_tenths = (uint16_t)read_item_number(&data, 2); }
+            }
+        }
+        else if (item.key >= 1u && item.key <= 4u)
         {
             value.present |= (uint8_t)(1u << (item.key - 1u));
             value.lengths[item.key - 1u] = item.length;
@@ -429,14 +444,44 @@ za_proto_result_t za_proto_master_decode(const za_proto_frame_t *f, za_proto_mas
             {
                 value.heartbeat_interval_ms = read_item_number(&item, 4);
             }
-            else
+            else if (item.key == ZA_PROTO_M_SYSTEM_STARTED)
             {
                 value.system_started = (uint8_t)read_item_number(&item, 1);
             }
+            else { copy_item_bytes(&item, value.function_switches, sizeof(value.function_switches)); }
         }
     }
     *master = value;
     return ZA_PROTO_OK;
+}
+
+za_proto_result_t za_proto_master_value_decode(const za_proto_item_t *item, za_proto_master_value_t *out)
+{
+    static const uint8_t widths[] = {0,1,1,2,2,4,4,8,8};
+    za_proto_master_value_t v;
+    if (!item || !out || item->key != ZA_PROTO_M_VALUE || (item->length && !item->value))
+        { return ZA_PROTO_ERR_ARGUMENT; }
+    memset(&v, 0, sizeof(v)); v.raw = *item;
+    if (item->length >= 3u)
+    {
+        v.type = item->value[0]; v.id = za_proto_read_u16le(item->value + 1);
+        v.data_length = (uint8_t)(item->length - 3u); v.data = item->value + 3;
+        v.content_valid = v.type < sizeof(widths) &&
+            (v.type == ZA_PROTO_VALUE_BYTES || v.data_length == widths[v.type]);
+    }
+    *out = v; return ZA_PROTO_OK;
+}
+za_proto_result_t za_proto_master_event_decode(const za_proto_item_t *item, za_proto_master_event_t *out)
+{
+    za_proto_master_event_t v;
+    if (!item || !out || item->key != ZA_PROTO_M_EVENT || (item->length && !item->value))
+        { return ZA_PROTO_ERR_ARGUMENT; }
+    memset(&v, 0, sizeof(v)); v.raw = *item;
+    if (item->length == 3u)
+    {
+        v.id = za_proto_read_u16le(item->value); v.state = item->value[2]; v.content_valid = 1;
+    }
+    *out = v; return ZA_PROTO_OK;
 }
 
 za_proto_result_t za_proto_sensor_decode(const za_proto_frame_t *f, za_proto_sensor_t *sensor)

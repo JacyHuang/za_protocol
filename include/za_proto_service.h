@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 
-#define ZA_PROTO_SERVICE_VERSION "0.5.0"
+#define ZA_PROTO_SERVICE_VERSION "0.6.0"
 #define ZA_PROTO_VEHICLE_KEY_COUNT 35u
 
 typedef void (*za_proto_sync_fn)(void *user);
@@ -38,7 +38,7 @@ typedef struct
     za_proto_master_t value;
     uint8_t valid, updated, changed;
     uint32_t revision;
-    uint32_t age_ms[3]; /* 未收到时UINT32_MAX；仅记录值，不产生自动应答 */
+    uint32_t age_ms[ZA_PROTO_MASTER_FIELD_COUNT]; /* bits/index follow za_proto_master_t */
 } za_proto_master_snapshot_t;
 
 /* 可选的调用者存储。初始化后由服务独占写入，外部通过getter读取。 */
@@ -71,6 +71,9 @@ typedef struct
 } za_proto_service_stats_t;
 
 typedef void (*za_proto_event_fn)(void *user, const za_proto_event_t *event);
+/* KEY06 has no sequence/dedup field. Deliver every valid notification, including idle.
+ * Callback is after snapshot commit/unlock; event/raw are borrowed until return. */
+typedef void (*za_proto_master_event_fn)(void *user, const za_proto_master_event_t *event);
 /* After whole-frame commit and unlock. frame/value pointers are borrowed only
  * until return. May read snapshots; must not feed/tick/reinitialize recursively. */
 typedef void (*za_proto_observe_fn)(void *user, const za_proto_frame_t *frame);
@@ -97,6 +100,7 @@ typedef struct
     void *user;
     za_proto_sub_mcu_slot_t *sub_mcu_slots; /* 可选，容量0禁用缓存，仍提供on_frame */
     size_t sub_mcu_capacity;
+    za_proto_master_event_fn on_master_event;
 } za_proto_service_config_t;
 
 /* Caller-owned, no heap and no OS. One serialized RX owner per instance.
@@ -111,7 +115,7 @@ typedef struct
     za_proto_sensor_t sensor;
     za_proto_master_t master;
     uint8_t master_valid, master_updated, master_changed;
-    uint32_t master_revision, master_received_at_ms[3];
+    uint32_t master_revision, master_received_at_ms[ZA_PROTO_MASTER_FIELD_COUNT];
     uint8_t sensor_valid, sensor_updated, sensor_changed;
     uint32_t sensor_revision, sensor_received_at_ms;
     za_proto_service_stats_t stats;

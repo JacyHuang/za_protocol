@@ -10,7 +10,7 @@ typedef struct
     za_proto_event_t queue[2];
     za_proto_sub_mcu_slot_t versions[2];
     size_t wire_length, write_limit;
-    unsigned depth, tx_depth, frames, events, errors, fail_write, starts;
+    unsigned depth, tx_depth, frames, events, errors, fail_write, starts, master_events;
 } fixture_t;
 static void lock_state(void *user)
 {
@@ -79,6 +79,14 @@ static void event_callback(void *user, const za_proto_event_t *event)
     assert(snapshot.value.trip_distance == 100);
     ++f->events;
 }
+static void master_event_callback(void *user, const za_proto_master_event_t *event)
+{
+    fixture_t *f=(fixture_t *)user; za_proto_master_snapshot_t snapshot;
+    assert(!f->depth && event->content_valid && event->id==1);
+    assert(za_proto_service_get_master(&f->service,&snapshot)==ZA_PROTO_OK);
+    assert((snapshot.valid & 0x38)==0x38 && snapshot.value.tire_size_tenths_inch==185);
+    ++f->master_events;
+}
 static void error_callback(void *user, za_proto_result_t error)
 {
     fixture_t *f = (fixture_t *)user;
@@ -99,6 +107,7 @@ static void init(fixture_t *f, int callback)
     config.tx_lock = lock_tx; config.tx_unlock = unlock_tx; config.tx_user = f;
     config.write = write_bytes; config.on_frame = observe; config.on_error = error_callback;
     config.on_event = callback ? event_callback : NULL; config.user = f;
+    config.on_master_event = master_event_callback;
     assert(za_proto_service_init(&f->service, &config) == ZA_PROTO_OK);
     f->write_limit = 2;
 }
@@ -359,9 +368,29 @@ static void timeout_and_metadata(void)
     assert(za_proto_service_get_stats(&f.service,&stats) == ZA_PROTO_OK && stats.timeouts == 1);
     puts("PASS CANBox partial/empty text, exact timeout and unsigned clock wrap");
 }
+static void master_extensions(void)
+{
+    fixture_t f; za_proto_master_snapshot_t s;
+    static const uint8_t payload[]={6,3,1,0,1,4,8,63,0,0,0,0,0,0,128,
+        5,5,4,1,0,185,0,5,5,4,2,0,125,0,6,3,1,0,0};
+    static const uint8_t wrong_type[]={5,5,3,1,0,185,0};
+    static const uint8_t wrong_event[]={6,5,1,0,1,0,0};
+    init(&f,0); feed(&f,5,payload,sizeof(payload),20);
+    assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK && s.valid==0x38 && s.changed==0x38);
+    assert(f.master_events==2 && s.value.function_switches[7]==128 && s.value.reduction_ratio_tenths==125);
+    feed(&f,5,payload,sizeof(payload),25);
+    assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK && !s.changed && f.master_events==4);
+    feed(&f,5,wrong_type,sizeof(wrong_type),30);
+    assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK && !(s.valid & 0x10) &&
+        (s.valid & 0x28)==0x28 && s.changed==0x10 && s.age_ms[4]==0 && s.age_ms[5]==5);
+    feed(&f,5,wrong_event,sizeof(wrong_event),35);
+    assert(f.master_events==4);
+    puts("PASS CMD05 switches, typed values, event ordering/no state dedup and invalid widths");
+}
+
 int main(void)
 {
-    states(); charging_and_sensor(); master_and_day_night(); sub_mcu_versions(); events(); transmission(); timeout_and_metadata();
+    states(); charging_and_sensor(); master_and_day_night(); master_extensions(); sub_mcu_versions(); events(); transmission(); timeout_and_metadata();
     puts("All service contract tests passed.");
     return 0;
 }

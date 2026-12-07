@@ -1,5 +1,14 @@
 # Changes
 
+## 0.6.0 - 2026-12-07
+
+- Sync latest DOCX: CMD05 KEY04 64-bit function switches, KEY05 typed values, KEY06 3-byte event notifications.
+- Preserve nine BYTE/INT/UINT wire types, exact scalar widths and unknown IDs/raw bytes; wheel size is inches x10, ratio x10.
+- Add borrowed value/event decoders, master snapshots for switches and known UINT16 parameters, and unlocked on_master_event callbacks.
+- Events have no sequence field: deliver every valid notification without state dedup or implicit clear/ACK/retry.
+- Empty sub-MCU versions now explicitly mean disconnected from the main MCU; cached empty updates clear stale versions.
+- Add width0..255/type/boundary and service ordering regressions. Rebuild C callers for expanded structs; .NET ABI remains2.
+
 ## 0.5.0 - 2026-12-04
 
 - Add CANBox KEY05: sub-MCU ID01..FF followed by0..254 raw version bytes.

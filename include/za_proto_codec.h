@@ -70,8 +70,23 @@ enum
 {
     ZA_PROTO_M_HEARTBEAT = 1,
     ZA_PROTO_M_HEARTBEAT_INTERVAL = 2,
-    ZA_PROTO_M_SYSTEM_STARTED = 3
+    ZA_PROTO_M_SYSTEM_STARTED = 3,
+    ZA_PROTO_M_FUNCTION_SWITCHES = 4,
+    ZA_PROTO_M_VALUE = 5,
+    ZA_PROTO_M_EVENT = 6
 };
+enum
+{
+    ZA_PROTO_VALUE_BYTES = 0, ZA_PROTO_VALUE_I8, ZA_PROTO_VALUE_U8,
+    ZA_PROTO_VALUE_I16, ZA_PROTO_VALUE_U16, ZA_PROTO_VALUE_I32,
+    ZA_PROTO_VALUE_U32, ZA_PROTO_VALUE_I64, ZA_PROTO_VALUE_U64
+};
+enum { ZA_PROTO_VALUE_TIRE_SIZE = 1, ZA_PROTO_VALUE_REDUCTION_RATIO = 2,
+    ZA_PROTO_EVENT_CLEAR_TRIP = 1 };
+#define ZA_PROTO_MASTER_FIELD_COUNT 6u
+/* Snapshot bits0..3: KEY01..04; bits4/5: KEY05 value IDs1/2. */
+#define ZA_PROTO_M_TIRE_SIZE_PRESENT 0x10u
+#define ZA_PROTO_M_REDUCTION_RATIO_PRESENT 0x20u
 enum
 {
     ZA_PROTO_CHARGE_IDLE = 0,
@@ -305,7 +320,7 @@ typedef struct
     uint8_t mcu_id;
     uint8_t version_length;
     const uint8_t *version;
-    uint8_t content_valid; /* KEY长度>=1且ID为01..FF；N可为0 */
+    uint8_t content_valid; /* KEY长度>=1且ID为01..FF；N=0表示脱离主MCU通信 */
     za_proto_item_t raw;
 } za_proto_sub_mcu_version_t;
 typedef struct
@@ -316,12 +331,31 @@ typedef struct
 } za_proto_sensor_t;
 typedef struct
 {
-    uint8_t present; /* bit0心跳计数，bit1心跳周期，bit2启动通知 */
-    uint8_t lengths[3];
+    uint8_t present; /* bit0..3: KEY01..04; bit4/5: KEY05 IDs1/2 */
+    uint8_t lengths[ZA_PROTO_MASTER_FIELD_COUNT];
     uint32_t heartbeat_count; /* 主机->MCU，4字节计数，回绕到0 */
     uint32_t heartbeat_interval_ms; /* MCU->主机；0关闭心跳 */
     uint8_t system_started; /* 主机->MCU；1为启动完成，其余值保留 */
+    uint8_t function_switches[8]; /* 64位，保留位按原始数据保留 */
+    uint16_t tire_size_tenths_inch; /* ID0001，UINT16，英寸x10 */
+    uint16_t reduction_ratio_tenths; /* ID0002，UINT16，减速比x10 */
+    uint8_t value_types[2]; /* 收到的类型；有效参数要求UINT16及KEY长度5 */
 } za_proto_master_t;
+
+/* Borrowed KEY05 view; bytes/text have no assumed encoding or NUL terminator. */
+typedef struct
+{
+    uint8_t type, data_length, content_valid;
+    uint16_t id;
+    const uint8_t *data;
+    za_proto_item_t raw;
+} za_proto_master_value_t;
+typedef struct
+{
+    uint16_t id;
+    uint8_t state, content_valid; /* 0空闲、1活动；其他值保留 */
+    za_proto_item_t raw;
+} za_proto_master_event_t;
 typedef struct
 {
     uint8_t key;
@@ -345,6 +379,8 @@ za_proto_result_t za_proto_canbox_sub_mcu_decode(const za_proto_item_t *item, za
 za_proto_result_t za_proto_sensor_decode(const za_proto_frame_t *frame, za_proto_sensor_t *sensor);
 /* 只解析通知；周期调度和收到启动完成后的厂商上报留在项目层。 */
 za_proto_result_t za_proto_master_decode(const za_proto_frame_t *frame, za_proto_master_t *master);
+za_proto_result_t za_proto_master_value_decode(const za_proto_item_t *item, za_proto_master_value_t *value);
+za_proto_result_t za_proto_master_event_decode(const za_proto_item_t *item, za_proto_master_event_t *event);
 /* 升级逐 KEY 解析，无固定长度限制，raw 保留完整 KEY。
  * 仅04取最多4字节序号，其余字节为data；packet_index_length<4表示序号不完整，
  * 业务层应检查 content_valid；只验证字段，不驱动升级。其他KEY（含未知KEY）的data为全部收到的内容。 */

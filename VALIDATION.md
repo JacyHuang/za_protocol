@@ -221,3 +221,18 @@ DOCX SHA-256:06e9b6a007c6d70bf0158b4cc3ac560aea18c88062dee52c86f1ba7c64abc312.
 - Legacy portable x64 C/C++15-group regression passes.
 - Protocol Markdown and snapshots are updated from the new DOCX. No D21 firmware,
   submodule revision change or physical UART test is claimed for this update.
+
+## 2026-12-07 - CMD05 extensions (0.6.0)
+
+- Authority: latest host DOCX SHA256
+  52532ee132f54539920850a319935286c93d3eb2c1157c6a68a9506d4024e0ed.
+  The user corrected KEY06 to3 bytes; wheel size uses inches x10 and ratio x10.
+- MSVC x64/x86:19 codec groups, service contracts, C++ linkage, baremetal examples
+  and Luban UART mocks pass. New tests cover all received widths0..255, all value types,
+  repeated value IDs, reserved bits, invalid parameter types, callback unlock/commit order
+  and repeated active/idle notifications without invented sequence deduplication.
+- Legacy portable x64 C/C++15-group regression passes.
+- Default WinForms V1.15 builds;93 self-tests, UI smoke flows and embedded x86 runtime pass.
+  Typed input tests include signed minima, UINT64 maximum and252-byte raw value limits.
+- CANBox empty child versions are displayed as disconnected and replace the cached version.
+- No physical UART validation, D21 build or firmware change is claimed.
