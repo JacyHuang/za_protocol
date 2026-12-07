@@ -8,6 +8,7 @@ extern "C" {
 /* UART-only contract. Implemented by exactly one selected platform port.
  * No parser, RTOS object, worker, clock or protocol lock is owned here. */
 typedef struct za_proto_port za_proto_port_t;
+/* available is a readiness hint and may be 1 regardless of bytes queued. */
 typedef void (*za_proto_port_rx_fn)(void *user, size_t available);
 typedef struct
 {
@@ -27,11 +28,13 @@ enum
     ZA_PROTO_PORT_ERR_CAPACITY = -5
 };
 void za_proto_port_config_default(za_proto_port_config_t *config);
-/* Initialize *out to NULL. Config is copied; callback/user must remain valid
- * until deinit. Startup/shutdown and access to a given handle are serialized by the project. */
+/* Caller sets *out to NULL before init. Keep callback/user valid until deinit.
+ * The project serializes init, read, write and deinit for the same handle.
+ * A notification can arrive during init; only signal the receive task from it. */
 int za_proto_port_init(za_proto_port_t **out, const za_proto_port_config_t *config);
 int za_proto_port_deinit(za_proto_port_t *port);
-/* Return bytes read/written, zero for no progress, or a negative error.
+/* Read is nonblocking. After a readiness notification, read until it returns zero.
+ * Return bytes read/written, zero for no progress, or a negative error.
  * write must finish using the input before returning: send synchronously or
  * copy into port-owned storage. A DMA submission alone does not satisfy this. */
 int za_proto_port_read(za_proto_port_t *port, uint8_t *bytes, size_t capacity);
