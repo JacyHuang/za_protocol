@@ -89,6 +89,23 @@ za_proto_service_tick(&service, project_now_ms()); /* 无数据时也周期调�
 独立 TX 锁。异步 DMA 发送必须等完成或复制到 port 拥有的缓冲区后再返回。
 完整可编译的主循环示例见 [examples/luban_lite.c](examples/luban_lite.c)。
 
+### 本机协议转换与虚拟接收
+
+本机 CAN、一线通等适配层先解码各自协议，用 `za_proto_tlv_append()` 组装 KEY，
+再用 `za_proto_frame_encode()` 编码成一个完整 ZA 帧，提交给同一个服务：
+
+```c
+za_proto_result_t result =
+    za_proto_service_receive_frame(&service, encoded, encoded_length, project_now_ms());
+```
+
+虚拟接收复用线上帧校验、快照合并、事件、观察回调和错误统计，失败时直接返回帧错误码。
+缓冲区在调用返回后可以重用。UART 的残帧和接收超时独立保留。
+多个输入共用同一毫秒时钟，与 `feed()`、`tick()` 一起由项目串行调用。
+同一 KEY 按提交顺序更新。UART 字节流继续用 `feed()`。
+UART 和虚拟入口的按键序号分别去重。多个本机适配器共用虚拟入口时，
+由项目统一分配虚拟按键事件序号。
+
 UI 读取自己的快照：
 
 ```c

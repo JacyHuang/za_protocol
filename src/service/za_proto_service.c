@@ -34,6 +34,10 @@ static uint32_t clock_now(const za_proto_service_t *s)
 {
     return s->config.now_ms ? s->config.now_ms(s->config.clock_user) : s->now_ms;
 }
+static int rx_busy(const za_proto_service_t *s)
+{
+    return s->parser.busy || s->frame_rx_busy;
+}
 static void merge_vehicle(za_proto_service_t *s, const za_proto_frame_t *frame)
 {
     za_proto_vehicle_t delta;
@@ -181,11 +185,13 @@ static void button_event(za_proto_service_t *s, uint8_t id, const uint8_t *data)
 {
     za_proto_event_t event;
     int deliver = 0;
+    uint8_t *sequence_valid = s->frame_rx_busy ? &s->frame_sequence_valid : &s->sequence_valid;
+    uint8_t *last_sequence = s->frame_rx_busy ? &s->frame_last_sequence : &s->last_sequence;
     state_lock(s);
-    if (!s->sequence_valid || s->last_sequence != data[2])
+    if (!*sequence_valid || *last_sequence != data[2])
     {
-        s->sequence_valid = 1;
-        s->last_sequence = data[2];
+        *sequence_valid = 1;
+        *last_sequence = data[2];
         ++s->stats.button_events;
         event.frame_id = id; event.button = data[0];
         event.action = data[1]; event.sequence = data[2]; event.revision = s->revision;
@@ -271,14 +277,14 @@ za_proto_result_t za_proto_service_init(za_proto_service_t *s, const za_proto_se
 }
 za_proto_result_t za_proto_service_bind_sync(za_proto_service_t *s, za_proto_sync_fn lock, za_proto_sync_fn unlock, void *user)
 {
-    if (!s || (!!lock != !!unlock) || s->parser.busy) { return ZA_PROTO_ERR_ARGUMENT; }
+    if (!s || (!!lock != !!unlock) || rx_busy(s)) { return ZA_PROTO_ERR_ARGUMENT; }
     s->config.lock = lock; s->config.unlock = unlock; s->config.sync_user = user;
     return ZA_PROTO_OK;
 }
 za_proto_result_t za_proto_service_bind_transport(za_proto_service_t *s, za_proto_write_fn write,
     za_proto_sync_fn lock, za_proto_sync_fn unlock, void *user)
 {
-    if (!s || (!!lock != !!unlock) || s->parser.busy) { return ZA_PROTO_ERR_ARGUMENT; }
+    if (!s || (!!lock != !!unlock) || rx_busy(s)) { return ZA_PROTO_ERR_ARGUMENT; }
     s->config.write = write; s->config.tx_lock = lock;
     s->config.tx_unlock = unlock; s->config.tx_user = user;
     return ZA_PROTO_OK;
@@ -286,17 +292,33 @@ za_proto_result_t za_proto_service_bind_transport(za_proto_service_t *s, za_prot
 za_proto_result_t za_proto_service_feed(za_proto_service_t *s, const uint8_t *bytes, size_t length, uint32_t now_ms)
 {
     if (!s || (!bytes && length)) { return ZA_PROTO_ERR_ARGUMENT; }
-    if (s->parser.busy) { return ZA_PROTO_ERR_BUSY; }
+    if (rx_busy(s)) { return ZA_PROTO_ERR_BUSY; }
     state_lock(s);
     s->now_ms = now_ms;
     if (length) { s->last_rx_ms = now_ms; }
     state_unlock(s);
     return za_proto_parser_feed(&s->parser, bytes, length, NULL);
 }
+za_proto_result_t za_proto_service_receive_frame(za_proto_service_t *s,
+    const uint8_t *bytes, size_t length, uint32_t now_ms)
+{
+    za_proto_frame_t frame;
+    za_proto_result_t result;
+    if (!s || !bytes || !s->parser.buffer) { return ZA_PROTO_ERR_ARGUMENT; }
+    if (rx_busy(s)) { return ZA_PROTO_ERR_BUSY; }
+
+    s->frame_rx_busy = 1;
+    state_lock(s); s->now_ms = now_ms; state_unlock(s);
+    result = za_proto_frame_decode(bytes, length, &s->parser.crypto, &frame);
+    if (result == ZA_PROTO_OK) { receive_frame(s, &frame); }
+    else { receive_error(s, result); }
+    s->frame_rx_busy = 0;
+    return result;
+}
 za_proto_result_t za_proto_service_tick(za_proto_service_t *s, uint32_t now_ms)
 {
     if (!s) { return ZA_PROTO_ERR_ARGUMENT; }
-    if (s->parser.busy) { return ZA_PROTO_ERR_BUSY; }
+    if (rx_busy(s)) { return ZA_PROTO_ERR_BUSY; }
     state_lock(s); s->now_ms = now_ms; state_unlock(s);
     if (s->parser.used && s->config.idle_timeout_ms &&
         (uint32_t)(now_ms - s->last_rx_ms) >= s->config.idle_timeout_ms)

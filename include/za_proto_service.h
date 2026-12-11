@@ -75,7 +75,7 @@ typedef void (*za_proto_event_fn)(void *user, const za_proto_event_t *event);
  * Callback is after snapshot commit/unlock; event/raw are borrowed until return. */
 typedef void (*za_proto_master_event_fn)(void *user, const za_proto_master_event_t *event);
 /* After whole-frame commit and unlock. frame/value pointers are borrowed only
- * until return. May read snapshots; must not feed/tick/reinitialize recursively. */
+ * until return. May read snapshots; must not feed, receive frames, tick or reinitialize recursively. */
 typedef void (*za_proto_observe_fn)(void *user, const za_proto_frame_t *frame);
 typedef struct
 {
@@ -124,10 +124,17 @@ typedef struct
     uint32_t received_at_ms[ZA_PROTO_VEHICLE_KEY_COUNT];
     size_t event_head, event_count;
     uint8_t sequence_valid, last_sequence, tx_id;
+    uint8_t frame_rx_busy, frame_sequence_valid, frame_last_sequence;
 } za_proto_service_t;
 
 za_proto_result_t za_proto_service_init(za_proto_service_t *service, const za_proto_service_config_t *config);
 za_proto_result_t za_proto_service_feed(za_proto_service_t *service, const uint8_t *bytes, size_t length, uint32_t now_ms);
+/* Synchronously receive one complete encoded ZA frame from a local adapter.
+ * Shares the serialized RX owner with feed/tick; leaves UART assembly and idle timer intact.
+ * Button sequences here are tracked independently from the UART stream.
+ * Reports frame errors through the return value and on_error. Bytes are borrowed until return. */
+za_proto_result_t za_proto_service_receive_frame(za_proto_service_t *service,
+    const uint8_t *bytes, size_t length, uint32_t now_ms);
 za_proto_result_t za_proto_service_tick(za_proto_service_t *service, uint32_t now_ms);
 za_proto_result_t za_proto_service_get_vehicle(const za_proto_service_t *service, za_proto_vehicle_snapshot_t *out);
 za_proto_result_t za_proto_service_get_master(const za_proto_service_t *service, za_proto_master_snapshot_t *out);
