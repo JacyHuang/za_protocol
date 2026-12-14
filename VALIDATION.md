@@ -244,3 +244,10 @@ DOCX SHA-256:06e9b6a007c6d70bf0158b4cc3ac560aea18c88062dee52c86f1ba7c64abc312.
 - The legacy portable x64 C/C++ tests pass against the shared codec.
 - Windows V1.16 builds and passes 94 self-tests, UI checks, and the embedded x86
   runtime test. These checks used software simulation.
+
+## 2026-12-14 - Signed fault codes (0.8.0)
+
+- Windows x86/x64 C/C++ and legacy portable x64 checks pass for signed KEY21
+  round trips, including INT32_MIN, INT32_MAX, and negative values in snapshots.
+- V1.17 passes 94 self-tests, UI checks and the embedded x86 runtime test.
+  The tester accepts negative decimal codes and preserves the hex representation.

@@ -145,11 +145,12 @@ static void states(void)
     feed(&f, 1, electric, sizeof(electric), 20);
     assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK && za_proto_vehicle_field_ok(&s,33));
     assert(s.value.main_battery_voltage_mv == 360000u && s.value.main_battery_current_raw == UINT32_MAX);
-    assert(s.value.fault_code == UINT32_C(0x89abcdef) && (s.updated & UINT64_C(0x100000000)));
+    assert(s.value.fault_code == -INT32_C(1985229329) && (s.updated & UINT64_C(0x100000000)));
     assert(s.value.fault_level == 3 && s.value.fault_type == ZA_PROTO_FAULT_TYPE_MOTOR_CONTROLLER);
     feed(&f, 1, fault_level_changed, sizeof(fault_level_changed), 21);
     assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK &&
-        s.changed == ZA_PROTO_V_PRESENT(33) && s.value.fault_level == 4);
+        s.changed == ZA_PROTO_V_PRESENT(33) && s.value.fault_level == 4 &&
+        s.value.fault_code == -INT32_C(1985229329));
     feed(&f, 1, old_fault, sizeof(old_fault), 22);
     assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK && !za_proto_vehicle_field_ok(&s,33) &&
         s.value.lengths[32] == 4 && !s.value.fault_code && !s.value.fault_type && !s.value.fault_level);

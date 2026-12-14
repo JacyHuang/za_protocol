@@ -373,9 +373,10 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *f, za_proto_ve
                 v.fault_code = 0;
                 if (item.length == ZA_PROTO_FAULT_CODE_LENGTH)
                 {
+                    uint32_t raw_code = za_proto_read_u32le(item.value + 3);
                     v.fault_level = item.value[0];
                     v.fault_type = za_proto_read_u16le(item.value + 1);
-                    v.fault_code = za_proto_read_u32le(item.value + 3);
+                    v.fault_code = raw_code <= INT32_MAX ? (int32_t)raw_code : -1 - (int32_t)(UINT32_MAX - raw_code);
                 }
                 break;
             case ZA_PROTO_V_DAY_NIGHT:

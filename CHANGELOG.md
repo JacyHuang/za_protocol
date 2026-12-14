@@ -1,5 +1,10 @@
 # Changes
 
+## 0.8.0 - 2026-12-14
+
+- Read and expose KEY21 fault codes as signed INT32 little-endian values.
+- Recompile callers of the vehicle API and update signed comparisons. The KEY remains 7 bytes.
+
 ## 0.7.0 - 2026-12-14
 
 - Decode vehicle KEY21 as 7 bytes: fault level (U8), type (U16LE), and code (U32LE).

@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 
-#define ZA_PROTO_SERVICE_VERSION "0.7.0"
+#define ZA_PROTO_SERVICE_VERSION "0.8.0"
 #define ZA_PROTO_VEHICLE_KEY_COUNT 35u
 
 typedef void (*za_proto_sync_fn)(void *user);

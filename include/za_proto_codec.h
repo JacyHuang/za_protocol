@@ -305,7 +305,7 @@ typedef struct
     int16_t outside_temperature_raw; /* int16小端；℃ = 原始值 / 10.0 */
     uint32_t main_battery_voltage_mv; /* KEY1F，原始mV小端 */
     uint32_t main_battery_current_raw; /* KEY20，原始mA小端；符号未定义 */
-    uint32_t fault_code; /* KEY21，偏移3，uint32小端；保留原始代码 */
+    int32_t fault_code; /* KEY21，偏移3，int32小端，二进制补码 */
     uint16_t fault_type; /* KEY21，偏移1，uint16小端；未知类型保留 */
     uint8_t fault_level; /* KEY21，偏移0；协议最低等级为1 */
     za_proto_charging_t charging; /* KEY22，线上为1+4+4，不直接映射结构体布局 */
