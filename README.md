@@ -157,6 +157,8 @@ while (za_proto_service_poll_event(&service, &event) == ZA_PROTO_OK) {
 整帧提交后在锁外回调；异步交付须复制内容，LVGL 操作留在其所属线程。
 
 `za_proto_codec.h` 提供 `ZA_PROTO_BUTTON_*` 常量，框架按原样交付编号和事件类型。
+媒体界面键使用 `ZA_PROTO_BUTTON_MEDIA_SCREEN`（0x17）。旧常量 `ZA_PROTO_BUTTON_MUSIC_SCREEN` 仍指向同一编号。
+按键表列出了语音、导航、熄屏、收音、背光、蓝牙和四路摄像头界面等新增编号。各项目可按自身功能定义对应动作。
 项目可在 `project_button()` 中按当前前台页面和连接状态选定目标。例如，收到
 `ZA_PROTO_BUTTON_NEXT_TRACK` 的 `ZA_PROTO_BUTTON_SHORT_PRESS` 时，
 互联界面可把它交给当前互联会话，蓝牙音乐页可把它交给蓝牙播放器。

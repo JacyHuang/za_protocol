@@ -1,5 +1,10 @@
 # Changes
 
+## 0.10.0
+
+- Extend KEY1B button IDs through 0x26 for voice, screen selection, backlight and camera controls.
+- Name 0x17 `ZA_PROTO_BUTTON_MEDIA_SCREEN` and retain the previous constant as an alias.
+
 ## 0.9.0
 
 - Add the KEY1B button IDs 0x01 through 0x19 and five action constants.
