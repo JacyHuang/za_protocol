@@ -1,5 +1,12 @@
 # Changes
 
+## 0.7.0 - 2026-12-14
+
+- Decode vehicle KEY21 as 7 bytes: fault level (U8), type (U16LE), and code (U32LE).
+- Expose BMS and motor controller type constants. Preserve unknown types and raw codes.
+- Validate the new width in vehicle snapshots and track changes to all three fields.
+- Recompile C callers for the expanded vehicle struct. The .NET framing ABI remains 2.
+
 ## 0.6.0 - 2026-12-07
 
 - Sync latest DOCX: CMD05 KEY04 64-bit function switches, KEY05 typed values, KEY06 3-byte event notifications.

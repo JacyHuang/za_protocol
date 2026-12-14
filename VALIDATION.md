@@ -236,3 +236,11 @@ DOCX SHA-256:06e9b6a007c6d70bf0158b4cc3ac560aea18c88062dee52c86f1ba7c64abc312.
   Typed input tests include signed minima, UINT64 maximum and252-byte raw value limits.
 - CANBox empty child versions are displayed as disconnected and replace the cached version.
 - No physical UART validation, D21 build or firmware change is claimed.
+
+## 2026-12-14 - Vehicle fault code (0.7.0)
+
+- MSVC x86/x64 codec and service tests pass, including a fixed little-endian frame,
+  all KEY21 widths, repeated fields, and a snapshot change to the fault level alone.
+- The legacy portable x64 C/C++ tests pass against the shared codec.
+- Windows V1.16 builds and passes 94 self-tests, UI checks, and the embedded x86
+  runtime test. These checks used software simulation.

@@ -368,7 +368,15 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *f, za_proto_ve
                 v.main_battery_current_raw = read_item_number(&item, sizeof(v.main_battery_current_raw));
                 break;
             case ZA_PROTO_V_FAULT_CODE:
-                v.fault_code = read_item_number(&item, sizeof(v.fault_code));
+                v.fault_level = 0;
+                v.fault_type = 0;
+                v.fault_code = 0;
+                if (item.length == ZA_PROTO_FAULT_CODE_LENGTH)
+                {
+                    v.fault_level = item.value[0];
+                    v.fault_type = za_proto_read_u16le(item.value + 1);
+                    v.fault_code = za_proto_read_u32le(item.value + 3);
+                }
                 break;
             case ZA_PROTO_V_DAY_NIGHT:
                 v.day_night = (uint8_t)read_item_number(&item, sizeof(v.day_night));

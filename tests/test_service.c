@@ -125,7 +125,9 @@ static void states(void)
     const uint8_t zero[] = {1,2,0,0};
     const uint8_t gear[] = {2,1,3};
     const uint8_t invalid[] = {1,1,7};
-    const uint8_t electric[] = {31,4,0x40,0x7e,5,0,32,4,0xff,0xff,0xff,0xff,33,4,0xef,0xcd,0xab,0x89};
+    const uint8_t electric[] = {31,4,0x40,0x7e,5,0,32,4,0xff,0xff,0xff,0xff,33,7,3,2,0,0xef,0xcd,0xab,0x89};
+    const uint8_t fault_level_changed[] = {33,7,4,2,0,0xef,0xcd,0xab,0x89};
+    const uint8_t old_fault[] = {33,4,0xef,0xcd,0xab,0x89};
     const uint8_t broken[] = {1,2,9,0,2,3,0};
     init(&f, 0); init(&other, 0);
     assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK && !za_proto_vehicle_field_ok(&s, 1));
@@ -144,6 +146,15 @@ static void states(void)
     assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK && za_proto_vehicle_field_ok(&s,33));
     assert(s.value.main_battery_voltage_mv == 360000u && s.value.main_battery_current_raw == UINT32_MAX);
     assert(s.value.fault_code == UINT32_C(0x89abcdef) && (s.updated & UINT64_C(0x100000000)));
+    assert(s.value.fault_level == 3 && s.value.fault_type == ZA_PROTO_FAULT_TYPE_MOTOR_CONTROLLER);
+    feed(&f, 1, fault_level_changed, sizeof(fault_level_changed), 21);
+    assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK &&
+        s.changed == ZA_PROTO_V_PRESENT(33) && s.value.fault_level == 4);
+    feed(&f, 1, old_fault, sizeof(old_fault), 22);
+    assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK && !za_proto_vehicle_field_ok(&s,33) &&
+        s.value.lengths[32] == 4 && !s.value.fault_code && !s.value.fault_type && !s.value.fault_level);
+    feed(&f, 1, electric, sizeof(electric), 23);
+    assert(za_proto_service_get_vehicle(&f.service, &s) == ZA_PROTO_OK && za_proto_vehicle_field_ok(&s,33));
     {
         uint32_t revision = s.revision;
         feed(&f, 1, broken, sizeof(broken), 30);

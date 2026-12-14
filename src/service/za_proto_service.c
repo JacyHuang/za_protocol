@@ -16,7 +16,7 @@ static const field_t fields[ZA_PROTO_VEHICLE_KEY_COUNT] =
     FIELD(system_state,5), FIELD(button_event,3), FIELD(battery_level,1),
     {0,0,3}, /* Cruise has two separately aligned members. */
     FIELD(outside_temperature_raw,2), FIELD(main_battery_voltage_mv,4),
-    FIELD(main_battery_current_raw,4), FIELD(fault_code,4),
+    FIELD(main_battery_current_raw,4), {0,0,ZA_PROTO_FAULT_CODE_LENGTH},
     {0,0,9}, /* Charging members are decoded separately, without packed structs. */
     FIELD(day_night,1)
 };
@@ -60,6 +60,15 @@ static void merge_vehicle(za_proto_service_t *s, const za_proto_frame_t *frame)
                 s->vehicle.cruise_speed != delta.cruise_speed) { s->changed |= bit; }
             s->vehicle.cruise_switch = delta.cruise_switch;
             s->vehicle.cruise_speed = delta.cruise_speed;
+        }
+        else if (i + 1u == ZA_PROTO_V_FAULT_CODE)
+        {
+            if (s->vehicle.fault_level != delta.fault_level ||
+                s->vehicle.fault_type != delta.fault_type ||
+                s->vehicle.fault_code != delta.fault_code) { s->changed |= bit; }
+            s->vehicle.fault_level = delta.fault_level;
+            s->vehicle.fault_type = delta.fault_type;
+            s->vehicle.fault_code = delta.fault_code;
         }
         else if (i + 1u == ZA_PROTO_V_CHARGING)
         {

@@ -42,7 +42,7 @@ static void test_crc_and_golden(void)
 
 static void test_all_vehicle_fields(void)
 {
-    const uint8_t lengths[] = {2, 1, 2, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 1, 1, 4, 4, 2, 1, 1, 1, 2, 5, 5, 5, 3, 1, 3, 2, 4, 4, 4, 9, 1};
+    const uint8_t lengths[] = {2, 1, 2, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 1, 1, 4, 4, 2, 1, 1, 1, 2, 5, 5, 5, 3, 1, 3, 2, 4, 4, 7, 9, 1};
     uint8_t payload[256];
     uint8_t out[300];
     uint8_t value[9];
@@ -59,7 +59,7 @@ static void test_all_vehicle_fields(void)
     }
     CHECK(za_proto_frame_encode(255, 1, 0, payload, used, out, sizeof(out), &n) == ZA_PROTO_OK);
     CHECK(za_proto_frame_decode(out, n, NULL, &f) == ZA_PROTO_OK && za_proto_vehicle_decode(&f, &v) == ZA_PROTO_OK);
-    CHECK(n == 176 && v.present == UINT64_C(0x7ffffffff) && v.speed == 0x0101 && v.gear == 2 && v.lights == 0x0303);
+    CHECK(n == 179 && v.present == UINT64_C(0x7ffffffff) && v.speed == 0x0101 && v.gear == 2 && v.lights == 0x0303);
     CHECK(v.doors == 4 && v.acc == 5 && v.brake == 6 && v.seatbelt == 7 && v.hold == 8);
     CHECK(v.timestamp == 0x09090909u && v.total_distance == 0x0a0a0a0au &&
           v.trip_distance == 0x0b0b0b0bu);
@@ -75,7 +75,7 @@ static void test_all_vehicle_fields(void)
     CHECK(v.outside_temperature_raw == 0x1e1e && v.lengths[29] == 2);
     CHECK(v.main_battery_voltage_mv == 0x1f1f1f1fu && v.lengths[30] == 4);
     CHECK(v.main_battery_current_raw == 0x20202020u && v.lengths[31] == 4);
-    CHECK(v.fault_code == 0x21212121u && v.lengths[32] == 4);
+    CHECK(v.fault_level == 0x21 && v.fault_type == 0x2121 && v.fault_code == 0x21212121u && v.lengths[32] == 7);
     CHECK(v.charging.state == 34 && v.charging.voltage_mv == UINT32_C(0x22222222) &&
           v.charging.current_ma == UINT32_C(0x22222222) && v.lengths[33] == 9);
     CHECK(v.day_night == 35 && v.lengths[34] == 1);
@@ -89,12 +89,12 @@ static void test_all_vehicle_fields(void)
 
 static void test_main_battery_and_fault_code(void)
 {
-    static const uint8_t pc_frame[] = {0x5a,0x4f,0x52,1,0,0x12,0,0x1f,4,0x40,0x7e,5,0,
-        0x20,4,0x20,0x4e,0,0,0x21,4,0xef,0xcd,0xab,0x89,0x86,0xfb};
+    static const uint8_t pc_frame[] = {0x5a,0x4f,0x52,1,0,0x15,0,0x1f,4,0x40,0x7e,5,0,
+        0x20,4,0x20,0x4e,0,0,0x21,7,3,2,0,0xef,0xcd,0xab,0x89,0xac,0xd2};
     static const uint32_t values[] = {0, 1, 360000u, UINT32_C(0x80000000), UINT32_MAX};
     uint8_t payload[32];
     uint8_t out[64];
-    uint8_t value[4];
+    uint8_t value[7];
     unsigned key;
     unsigned i;
     size_t used;
@@ -104,11 +104,12 @@ static void test_main_battery_and_fault_code(void)
     CHECK(za_proto_frame_decode(pc_frame, sizeof(pc_frame), NULL, &f) == ZA_PROTO_OK);
     CHECK(za_proto_vehicle_decode(&f, &v) == ZA_PROTO_OK);
     CHECK(v.main_battery_voltage_mv == 360000u && v.main_battery_current_raw == 20000u);
+    CHECK(v.fault_level == 3 && v.fault_type == ZA_PROTO_FAULT_TYPE_MOTOR_CONTROLLER);
     CHECK(v.fault_code == UINT32_C(0x89abcdef) && v.faults[0] == 0 && v.battery_level == 0);
     CHECK(v.present == UINT64_C(0x1c0000000));
-    CHECK(za_proto_frame_encode(0x52, 1, 0, pc_frame + 7, 18, out, sizeof(out), &n) == ZA_PROTO_OK);
+    CHECK(za_proto_frame_encode(0x52, 1, 0, pc_frame + 7, 21, out, sizeof(out), &n) == ZA_PROTO_OK);
     CHECK(n == sizeof(pc_frame) && memcmp(out, pc_frame, n) == 0);
-    for (key = ZA_PROTO_V_MAIN_BATTERY_VOLTAGE; key <= ZA_PROTO_V_FAULT_CODE; ++key)
+    for (key = ZA_PROTO_V_MAIN_BATTERY_VOLTAGE; key <= ZA_PROTO_V_MAIN_BATTERY_CURRENT; ++key)
     {
         for (i = 0; i < sizeof(values) / sizeof(values[0]); ++i)
         {
@@ -118,19 +119,24 @@ static void test_main_battery_and_fault_code(void)
             CHECK(za_proto_frame_encode(0, 1, 0, payload, used, out, sizeof(out), &n) == ZA_PROTO_OK);
             CHECK(za_proto_frame_decode(out, n, NULL, &f) == ZA_PROTO_OK && za_proto_vehicle_decode(&f, &v) == ZA_PROTO_OK);
             CHECK(v.present == ZA_PROTO_V_PRESENT(key) && v.lengths[key - 1] == 4);
-            CHECK((key == ZA_PROTO_V_MAIN_BATTERY_VOLTAGE ? v.main_battery_voltage_mv :
-                key == ZA_PROTO_V_MAIN_BATTERY_CURRENT ? v.main_battery_current_raw : v.fault_code) == values[i]);
+            CHECK((key == ZA_PROTO_V_MAIN_BATTERY_VOLTAGE ? v.main_battery_voltage_mv : v.main_battery_current_raw) == values[i]);
         }
     }
     used = 0;
-    za_proto_write_u32le(value, UINT32_MAX);
-    CHECK(za_proto_tlv_append(payload, sizeof(payload), &used, ZA_PROTO_V_FAULT_CODE, value, 4) == ZA_PROTO_OK);
-    za_proto_write_u32le(value, 7);
-    CHECK(za_proto_tlv_append(payload, sizeof(payload), &used, ZA_PROTO_V_FAULT_CODE, value, 4) == ZA_PROTO_OK);
+    value[0] = 1;
+    za_proto_write_u16le(value + 1, ZA_PROTO_FAULT_TYPE_BMS);
+    za_proto_write_u32le(value + 3, 7);
+    CHECK(za_proto_tlv_append(payload, sizeof(payload), &used, ZA_PROTO_V_FAULT_CODE, value, sizeof(value)) == ZA_PROTO_OK);
+    value[0] = 255;
+    za_proto_write_u16le(value + 1, UINT16_MAX);
+    za_proto_write_u32le(value + 3, UINT32_MAX);
+    CHECK(za_proto_tlv_append(payload, sizeof(payload), &used, ZA_PROTO_V_FAULT_CODE, value, sizeof(value)) == ZA_PROTO_OK);
+    za_proto_write_u16le(value, 7);
     CHECK(za_proto_tlv_append(payload, sizeof(payload), &used, ZA_PROTO_V_SPEED, value, 2) == ZA_PROTO_OK);
     CHECK(za_proto_frame_encode(0, 1, 0, payload, used, out, sizeof(out), &n) == ZA_PROTO_OK);
     CHECK(za_proto_frame_decode(out, n, NULL, &f) == ZA_PROTO_OK && za_proto_vehicle_decode(&f, &v) == ZA_PROTO_OK);
-    CHECK(v.fault_code == 7 && v.speed == 7 && v.main_battery_current_raw == 0);
+    CHECK(v.fault_level == 255 && v.fault_type == UINT16_MAX && v.fault_code == UINT32_MAX &&
+        v.speed == 7 && v.main_battery_current_raw == 0);
     CHECK(v.present == (UINT64_C(1) | UINT64_C(0x100000000)));
 }
 
@@ -518,13 +524,18 @@ static void test_received_key_lengths(void)
                         CHECK(v.charging.current_ma == (length <= 5 ? 0 : length == 6 ? 0xa5u :
                             length == 7 ? 0xa5a5u : length == 8 ? 0xa5a5a5u : UINT32_C(0xa5a5a5a5)));
                     }
-                    if (key >= ZA_PROTO_V_MAIN_BATTERY_VOLTAGE && key <= ZA_PROTO_V_FAULT_CODE)
+                    if (key == ZA_PROTO_V_FAULT_CODE)
+                    {
+                        CHECK(v.fault_level == (length == 7 ? 0xa5 : 0));
+                        CHECK(v.fault_type == (length == 7 ? 0xa5a5u : 0));
+                        CHECK(v.fault_code == (length == 7 ? UINT32_C(0xa5a5a5a5) : 0));
+                    }
+                    if (key >= ZA_PROTO_V_MAIN_BATTERY_VOLTAGE && key <= ZA_PROTO_V_MAIN_BATTERY_CURRENT)
                     {
                         uint32_t expected = length == 0 ? 0 : length == 1 ? 0xa5u :
                             length == 2 ? 0xa5a5u : length == 3 ? 0xa5a5a5u : 0xa5a5a5a5u;
                         CHECK(v.present == ZA_PROTO_V_PRESENT(key));
-                        CHECK((key == ZA_PROTO_V_MAIN_BATTERY_VOLTAGE ? v.main_battery_voltage_mv :
-                            key == ZA_PROTO_V_MAIN_BATTERY_CURRENT ? v.main_battery_current_raw : v.fault_code) == expected);
+                        CHECK((key == ZA_PROTO_V_MAIN_BATTERY_VOLTAGE ? v.main_battery_voltage_mv : v.main_battery_current_raw) == expected);
                     }
                 }
                 else if (command == 5)

@@ -15,6 +15,7 @@ extern "C" {
 #define ZA_PROTO_MAX_KEY_LENGTH 255u
 #define ZA_PROTO_MAX_FIRMWARE_DATA 248u
 #define ZA_PROTO_MAX_SUB_MCU_VERSION 254u
+#define ZA_PROTO_FAULT_CODE_LENGTH 7u
 
 enum
 {
@@ -65,6 +66,11 @@ enum
 enum
 {
     ZA_PROTO_S_LIGHT_LUX = 1
+};
+enum
+{
+    ZA_PROTO_FAULT_TYPE_BMS = 0x0001,
+    ZA_PROTO_FAULT_TYPE_MOTOR_CONTROLLER = 0x0002
 };
 enum
 {
@@ -254,6 +260,7 @@ za_proto_result_t za_proto_iterator_next(za_proto_iterator_t *it, za_proto_item_
  * 重复 KEY 最后一个覆盖前一个；未知 KEY 可通过迭代器读取。
  * lengths[key-1] 保存实际收到的长度（包括0）。便捷数值视图按小端读取，
  * 短值高位补零、长值仅取目标类型低位；数组短值补零、长值取前缀。
+ * KEY21为定长复合字段，非7字节时等级、类型和代码均为0。
  * 业务应结合 lengths 使用；需要完整新格式时使用迭代器，不依赖此旧版视图。 */
 #define ZA_PROTO_V_PRESENT(key) (UINT64_C(1) << ((key)-1u)) /* key 必须为 1..35 */
 typedef struct
@@ -298,7 +305,9 @@ typedef struct
     int16_t outside_temperature_raw; /* int16小端；℃ = 原始值 / 10.0 */
     uint32_t main_battery_voltage_mv; /* KEY1F，原始mV小端 */
     uint32_t main_battery_current_raw; /* KEY20，原始mA小端；符号未定义 */
-    uint32_t fault_code; /* KEY21，原始代码；含义未定义 */
+    uint32_t fault_code; /* KEY21，偏移3，uint32小端；保留原始代码 */
+    uint16_t fault_type; /* KEY21，偏移1，uint16小端；未知类型保留 */
+    uint8_t fault_level; /* KEY21，偏移0；协议最低等级为1 */
     za_proto_charging_t charging; /* KEY22，线上为1+4+4，不直接映射结构体布局 */
     uint8_t day_night; /* KEY23：0白天，1黑夜，其他值原样保留 */
     uint8_t lengths[35];
