@@ -156,6 +156,14 @@ while (za_proto_service_poll_event(&service, &event) == ZA_PROTO_OK) {
 只忽略与上一事件序号相同的重复事件，FF→00 正常交付；队列溢出计入 event_drops。
 整帧提交后在锁外回调；异步交付须复制内容，LVGL 操作留在其所属线程。
 
+`za_proto_codec.h` 提供 `ZA_PROTO_BUTTON_*` 常量，框架按原样交付编号和事件类型。
+项目可在 `project_button()` 中按当前前台页面和连接状态选定目标。例如，收到
+`ZA_PROTO_BUTTON_NEXT_TRACK` 的 `ZA_PROTO_BUTTON_SHORT_PRESS` 时，
+互联界面可把它交给当前互联会话，蓝牙音乐页可把它交给蓝牙播放器。
+同一事件只发给选定目标。对切歌和接听等单次动作，项目按目标接口挑选一种触发事件，
+避免同一次按键的按下、短按和松开分别执行一遍。需要按下与松开的控制端可按原顺序转交两种事件。
+有线协议不带目标字段。未知编号或类型仍交给项目判定，项目只对已映射的组合执行动作。
+
 现有 lihang_meter 的 za_dashboard_* 项目接口保持不变：项目接收侧先应用本帧按键和里程，
 UI 继续读取 za_dashboard_get_snapshot。显示切换、本地清零、单位/动画和升级文件业务留在项目。
 

@@ -325,13 +325,20 @@ static void events(void)
     fixture_t f;
     za_proto_event_t event;
     za_proto_service_stats_t stats;
-    const uint8_t payload[] = {27,3,1,2,254,27,3,1,2,254,27,3,1,2,255,27,3,1,3,0,11,4,100,0,0,0};
+    const uint8_t payload[] = {
+        0x1B,3,0x0A,2,254, 0x1B,3,0x0A,2,254, 0x1B,3,0x14,1,255, 0x1B,3,0x19,4,0, 11,4,100,0,0,0};
+    const uint8_t unknown[] = {0x1B,3,0xFE,0xFF,1};
     init(&f, 0);
     feed(&f, 1, payload, sizeof(payload), 10);
     assert(za_proto_service_get_stats(&f.service, &stats) == ZA_PROTO_OK && stats.button_events == 3 && stats.event_drops == 1);
-    assert(za_proto_service_poll_event(&f.service, &event) == ZA_PROTO_OK && event.sequence == 254);
-    assert(za_proto_service_poll_event(&f.service, &event) == ZA_PROTO_OK && event.sequence == 255);
+    assert(za_proto_service_poll_event(&f.service, &event) == ZA_PROTO_OK && event.sequence == 254 &&
+        event.button == ZA_PROTO_BUTTON_NEXT_TRACK && event.action == ZA_PROTO_BUTTON_SHORT_PRESS);
+    assert(za_proto_service_poll_event(&f.service, &event) == ZA_PROTO_OK && event.sequence == 255 &&
+        event.button == ZA_PROTO_BUTTON_ANSWER && event.action == ZA_PROTO_BUTTON_PRESS);
     assert(za_proto_service_poll_event(&f.service, &event) == ZA_PROTO_DONE);
+    feed(&f, 1, unknown, sizeof(unknown), 15);
+    assert(za_proto_service_poll_event(&f.service, &event) == ZA_PROTO_OK &&
+        event.button == 0xFE && event.action == 0xFF && event.sequence == 1);
     feed(&f, 1, payload, 5, 20); /* Earlier sequence is accepted: only adjacent duplicate suppressed. */
     assert(za_proto_service_poll_event(&f.service, &event) == ZA_PROTO_OK && event.sequence == 254);
     init(&f, 1);

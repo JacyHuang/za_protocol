@@ -1,5 +1,11 @@
 # Changes
 
+## 0.9.0
+
+- Add the KEY1B button IDs 0x01 through 0x19 and five action constants.
+- Document how projects can route button events to local UI, Bluetooth or phone projection.
+- Cover delivery of different button IDs, repeat suppression and passthrough of unknown codes.
+
 ## 0.8.0 - 2026-12-14
 
 - Read and expose KEY21 fault codes as signed INT32 little-endian values.

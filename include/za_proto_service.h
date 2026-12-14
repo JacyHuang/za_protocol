@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 
-#define ZA_PROTO_SERVICE_VERSION "0.8.0"
+#define ZA_PROTO_SERVICE_VERSION "0.9.0"
 #define ZA_PROTO_VEHICLE_KEY_COUNT 35u
 
 typedef void (*za_proto_sync_fn)(void *user);
@@ -59,6 +59,7 @@ typedef struct
 
 typedef struct
 {
+    /* KEY1B wire values. Route by button and action in the consuming project. */
     uint8_t frame_id, button, action, sequence;
     uint32_t revision;
 } za_proto_event_t;
