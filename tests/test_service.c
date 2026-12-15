@@ -215,6 +215,36 @@ static void charging_and_sensor(void)
     puts("PASS charging sentinel/width/change and independent lux snapshot, zero, command isolation, age/wrap and rejection");
 }
 
+static void average_speed(void)
+{
+    fixture_t f;
+    za_proto_vehicle_snapshot_t s;
+    const uint8_t key = ZA_PROTO_V_AVERAGE_SPEED;
+    const uint64_t bit = ZA_PROTO_V_PRESENT(ZA_PROTO_V_AVERAGE_SPEED);
+    const uint8_t zero[] = {0x24,2,0,0};
+    const uint8_t speed[] = {0x01,2,0x34,0x12};
+    const uint8_t invalid[] = {0x24,1,7};
+    const uint8_t average[] = {0x24,2,0xcd,0xab};
+    init(&f,0);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK &&
+        !(s.value.present & bit) && s.age_ms[key-1u] == UINT32_MAX);
+    feed(&f,1,zero,sizeof(zero),10);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK &&
+        za_proto_vehicle_field_ok(&s,key) && s.value.average_speed_raw == 0 && s.changed == bit);
+    feed(&f,1,speed,sizeof(speed),20);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK &&
+        za_proto_vehicle_field_ok(&s,key) && s.value.average_speed_raw == 0 &&
+        !(s.updated & bit) && s.age_ms[key-1u] == 10);
+    feed(&f,1,invalid,sizeof(invalid),30);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK &&
+        !za_proto_vehicle_field_ok(&s,key) && s.value.lengths[key-1u] == 1);
+    feed(&f,1,average,sizeof(average),40);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK &&
+        za_proto_vehicle_field_ok(&s,key) && s.value.average_speed_raw == 0xabcd &&
+        s.value.speed == 0x1234 && s.updated == bit && s.changed == bit);
+    puts("PASS average speed width, little-endian value, validity and independent age");
+}
+
 static void master_and_day_night(void)
 {
     fixture_t f, other;
@@ -415,7 +445,7 @@ static void master_extensions(void)
 
 int main(void)
 {
-    states(); charging_and_sensor(); master_and_day_night(); master_extensions(); sub_mcu_versions(); events(); transmission(); timeout_and_metadata();
+    states(); charging_and_sensor(); average_speed(); master_and_day_night(); master_extensions(); sub_mcu_versions(); events(); transmission(); timeout_and_metadata();
     puts("All service contract tests passed.");
     return 0;
 }

@@ -1,5 +1,11 @@
 # Changes
 
+## 0.12.0 - 2026-12-15
+
+- Add vehicle KEY24, a two-byte little-endian average speed value.
+- Keep average speed and instantaneous speed in separate snapshot fields.
+- Expand the vehicle length and age arrays to 36 entries. Rebuild C callers against the updated headers.
+
 ## 0.11.0 - 2026-12-15
 
 - Add the KEY1B phone screen button at 0x27.

@@ -18,7 +18,7 @@ static const field_t fields[ZA_PROTO_VEHICLE_KEY_COUNT] =
     FIELD(outside_temperature_raw,2), FIELD(main_battery_voltage_mv,4),
     FIELD(main_battery_current_raw,4), {0,0,ZA_PROTO_FAULT_CODE_LENGTH},
     {0,0,9}, /* Charging members are decoded separately, without packed structs. */
-    FIELD(day_night,1)
+    FIELD(day_night,1), FIELD(average_speed_raw,2)
 };
 #undef FIELD
 

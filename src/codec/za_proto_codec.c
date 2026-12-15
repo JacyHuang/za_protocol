@@ -256,7 +256,7 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *f, za_proto_ve
     if (r != ZA_PROTO_OK) { return r; }
     while (za_proto_iterator_next(&it, &item) == ZA_PROTO_OK)
     {
-        if (item.key >= 1u && item.key <= 35u)
+        if (item.key >= 1u && item.key <= ZA_PROTO_VEHICLE_KEY_COUNT)
         {
             v.present |= ZA_PROTO_V_PRESENT(item.key);
             v.lengths[item.key - 1u] = item.length;
@@ -381,6 +381,9 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *f, za_proto_ve
                 break;
             case ZA_PROTO_V_DAY_NIGHT:
                 v.day_night = (uint8_t)read_item_number(&item, sizeof(v.day_night));
+                break;
+            case ZA_PROTO_V_AVERAGE_SPEED:
+                v.average_speed_raw = (uint16_t)read_item_number(&item, sizeof(v.average_speed_raw));
                 break;
             case ZA_PROTO_V_CHARGING:
             {

@@ -42,7 +42,7 @@ static void test_crc_and_golden(void)
 
 static void test_all_vehicle_fields(void)
 {
-    const uint8_t lengths[] = {2, 1, 2, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 1, 1, 4, 4, 2, 1, 1, 1, 2, 5, 5, 5, 3, 1, 3, 2, 4, 4, 7, 9, 1};
+    const uint8_t lengths[] = {2, 1, 2, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 1, 1, 4, 4, 2, 1, 1, 1, 2, 5, 5, 5, 3, 1, 3, 2, 4, 4, 7, 9, 1, 2};
     uint8_t payload[256];
     uint8_t out[300];
     uint8_t value[9];
@@ -51,7 +51,7 @@ static void test_all_vehicle_fields(void)
     unsigned key;
     za_proto_frame_t f;
     za_proto_vehicle_t v;
-    for (key = 1; key <= 35; ++key)
+    for (key = 1; key <= sizeof(lengths); ++key)
     {
         memset(value, (int)key, sizeof(value));
         CHECK(za_proto_tlv_append(
@@ -59,7 +59,7 @@ static void test_all_vehicle_fields(void)
     }
     CHECK(za_proto_frame_encode(255, 1, 0, payload, used, out, sizeof(out), &n) == ZA_PROTO_OK);
     CHECK(za_proto_frame_decode(out, n, NULL, &f) == ZA_PROTO_OK && za_proto_vehicle_decode(&f, &v) == ZA_PROTO_OK);
-    CHECK(n == 179 && v.present == UINT64_C(0x7ffffffff) && v.speed == 0x0101 && v.gear == 2 && v.lights == 0x0303);
+    CHECK(n == 183 && v.present == UINT64_C(0xfffffffff) && v.speed == 0x0101 && v.gear == 2 && v.lights == 0x0303);
     CHECK(v.doors == 4 && v.acc == 5 && v.brake == 6 && v.seatbelt == 7 && v.hold == 8);
     CHECK(v.timestamp == 0x09090909u && v.total_distance == 0x0a0a0a0au &&
           v.trip_distance == 0x0b0b0b0bu);
@@ -76,6 +76,7 @@ static void test_all_vehicle_fields(void)
     CHECK(v.main_battery_voltage_mv == 0x1f1f1f1fu && v.lengths[30] == 4);
     CHECK(v.main_battery_current_raw == 0x20202020u && v.lengths[31] == 4);
     CHECK(v.fault_level == 0x21 && v.fault_type == 0x2121 && v.fault_code == INT32_C(0x21212121) && v.lengths[32] == 7);
+    CHECK(v.average_speed_raw == 0x2424 && v.lengths[ZA_PROTO_V_AVERAGE_SPEED - 1] == 2);
     CHECK(v.charging.state == 34 && v.charging.voltage_mv == UINT32_C(0x22222222) &&
           v.charging.current_ma == UINT32_C(0x22222222) && v.lengths[33] == 9);
     CHECK(v.day_night == 35 && v.lengths[34] == 1);
@@ -493,7 +494,7 @@ static void test_received_key_lengths(void)
     memset(value, 0xa5, sizeof(value));
     for (command = 1; command <= 5; ++command)
     {
-        for (key = 1; key <= (command == 1 ? 35u : command == 2 ? 5u : command == 3 ? 5u : command == 4 ? 1u : 3u); ++key)
+        for (key = 1; key <= (command == 1 ? ZA_PROTO_VEHICLE_KEY_COUNT : command == 2 ? 5u : command == 3 ? 5u : command == 4 ? 1u : 3u); ++key)
         {
             for (length = 0; length <= 255; ++length)
             {

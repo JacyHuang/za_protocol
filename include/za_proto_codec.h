@@ -16,6 +16,7 @@ extern "C" {
 #define ZA_PROTO_MAX_FIRMWARE_DATA 248u
 #define ZA_PROTO_MAX_SUB_MCU_VERSION 254u
 #define ZA_PROTO_FAULT_CODE_LENGTH 7u
+#define ZA_PROTO_VEHICLE_KEY_COUNT 36u
 
 enum
 {
@@ -61,7 +62,8 @@ enum
     ZA_PROTO_V_MAIN_BATTERY_CURRENT,
     ZA_PROTO_V_FAULT_CODE,
     ZA_PROTO_V_CHARGING,
-    ZA_PROTO_V_DAY_NIGHT
+    ZA_PROTO_V_DAY_NIGHT,
+    ZA_PROTO_V_AVERAGE_SPEED
 };
 enum
 {
@@ -314,7 +316,7 @@ za_proto_result_t za_proto_iterator_next(za_proto_iterator_t *it, za_proto_item_
  * 短值高位补零、长值仅取目标类型低位；数组短值补零、长值取前缀。
  * KEY21为定长复合字段，非7字节时等级、类型和代码均为0。
  * 业务应结合 lengths 使用；需要完整新格式时使用迭代器，不依赖此旧版视图。 */
-#define ZA_PROTO_V_PRESENT(key) (UINT64_C(1) << ((key)-1u)) /* key 必须为 1..35 */
+#define ZA_PROTO_V_PRESENT(key) (UINT64_C(1) << ((key)-1u)) /* key 必须为 1..36 */
 typedef struct
 {
     uint8_t state; /* 0未充电，1充电中，2已充满；其他值原样保留 */
@@ -362,7 +364,8 @@ typedef struct
     uint8_t fault_level; /* KEY21，偏移0；协议最低等级为1 */
     za_proto_charging_t charging; /* KEY22，线上为1+4+4，不直接映射结构体布局 */
     uint8_t day_night; /* KEY23：0白天，1黑夜，其他值原样保留 */
-    uint8_t lengths[35];
+    uint16_t average_speed_raw; /* KEY24：2字节小端，单位、倍率及统计周期未定义 */
+    uint8_t lengths[ZA_PROTO_VEHICLE_KEY_COUNT];
 } za_proto_vehicle_t;
 /* CANBox present: bit0 厂商，bit1 车型，bit2 版本，bit3 固件名/匹配式。 */
 typedef struct

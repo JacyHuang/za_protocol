@@ -7,7 +7,7 @@
 ## 协议文档
 
 **完整协议见根目录 [PROTOCOL.md](PROTOCOL.md)。** 内容从用户提供的 DOCX 整理，
-保留帧结构、35 项车辆 KEY、40 位位图、按键事件、MCU 升级、CANBox、传感器和主控通知，
+保留帧结构、36 项车辆 KEY、40 位位图、按键事件、MCU 升级、CANBox、传感器和主控通知，
 包含源文档 SHA-256。协议来源与兼容约定见 [protocol/SOURCE.md](protocol/SOURCE.md)。
 
 帧结构：`5A 4F | ID8 | CMD8 | ENC8 | LEN16LE | {KEY8 LEN8 VALUE} | CRC16LE`。
@@ -142,6 +142,9 @@ if (za_proto_service_get_sensor(&service, &sensor) == ZA_PROTO_OK &&
 
 light_age_ms 支持项目自己的超时策略；未收到时为 UINT32_MAX，有效光照零值正常保留。
 光照没有定义无数据哨兵，不能把充电信息的 FFFFFFFF 规则用于光照。
+
+平均车速 KEY24 通过 `za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_AVERAGE_SPEED)` 检查有效性，
+再读取 `snapshot.value.average_speed_raw`。即时车速仍在 `snapshot.value.speed`。单位、倍率及统计周期由接入双方约定。
 
 按键使用队列或回调，初始化时任选其一：
 
