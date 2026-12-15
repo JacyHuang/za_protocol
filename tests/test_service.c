@@ -328,7 +328,7 @@ static void events(void)
     const uint8_t payload[] = {
         0x1B,3,0x0A,2,254, 0x1B,3,0x0A,2,254, 0x1B,3,0x14,1,255, 0x1B,3,0x19,4,0, 11,4,100,0,0,0};
     const uint8_t unknown[] = {0x1B,3,0xFE,0xFF,1};
-    const uint8_t new_buttons[] = {0x1B,3,0x1A,3,2, 0x1B,3,0x26,2,3};
+    const uint8_t new_buttons[] = {0x1B,3,0x1A,3,2, 0x1B,3,0x27,2,3};
     init(&f, 0);
     feed(&f, 1, payload, sizeof(payload), 10);
     assert(za_proto_service_get_stats(&f.service, &stats) == ZA_PROTO_OK && stats.button_events == 3 && stats.event_drops == 1);
@@ -344,7 +344,7 @@ static void events(void)
     assert(za_proto_service_poll_event(&f.service, &event) == ZA_PROTO_OK && event.sequence == 2 &&
         event.button == ZA_PROTO_BUTTON_VOICE && event.action == ZA_PROTO_BUTTON_LONG_PRESS);
     assert(za_proto_service_poll_event(&f.service, &event) == ZA_PROTO_OK && event.sequence == 3 &&
-        event.button == ZA_PROTO_BUTTON_RIGHT_CAMERA_SCREEN && event.action == ZA_PROTO_BUTTON_SHORT_PRESS);
+        event.button == ZA_PROTO_BUTTON_PHONE_SCREEN && event.action == ZA_PROTO_BUTTON_SHORT_PRESS);
     feed(&f, 1, payload, 5, 20); /* Earlier sequence is accepted: only adjacent duplicate suppressed. */
     assert(za_proto_service_poll_event(&f.service, &event) == ZA_PROTO_OK && event.sequence == 254);
     init(&f, 1);

@@ -1,5 +1,10 @@
 # Changes
 
+## 0.11.0 - 2026-12-15
+
+- Add the KEY1B phone screen button at 0x27.
+- Clarify that 0x04 and 0x05 also represent left and right rotation.
+
 ## 0.10.0
 
 - Extend KEY1B button IDs through 0x26 for voice, screen selection, backlight and camera controls.
