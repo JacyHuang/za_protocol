@@ -1,5 +1,9 @@
 # Changes
 
+## 0.14.0 - 2026-12-15
+
+- Add the KEY1B backlight-on button at 0x28. Screen-off keeps its own ID, 0x1D.
+
 ## 0.13.0 - 2026-12-15
 
 - Document the 10× speed scale for KEY01 and KEY24. KEY1D set speed inherits the same scale.
