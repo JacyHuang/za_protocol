@@ -112,7 +112,7 @@ UI 读取自己的快照：
 za_proto_vehicle_snapshot_t snapshot;
 if (za_proto_service_get_vehicle(&service, &snapshot) == ZA_PROTO_OK &&
     za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_SPEED)) {
-    ui_set_speed(snapshot.value.speed);
+    ui_set_speed(snapshot.value.speed / (double)ZA_PROTO_SPEED_SCALE);
 }
 ```
 
@@ -144,7 +144,9 @@ light_age_ms 支持项目自己的超时策略；未收到时为 UINT32_MAX，�
 光照没有定义无数据哨兵，不能把充电信息的 FFFFFFFF 规则用于光照。
 
 平均车速 KEY24 通过 `za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_AVERAGE_SPEED)` 检查有效性，
-再读取 `snapshot.value.average_speed_raw`。即时车速仍在 `snapshot.value.speed`。单位、倍率及统计周期由接入双方约定。
+再读取 `snapshot.value.average_speed_raw`。即时车速和定速设定分别读取 `snapshot.value.speed`、`snapshot.value.cruise_speed`。
+这三个字段均为放大10倍的线上原始值，供界面使用时除以 `ZA_PROTO_SPEED_SCALE`（10）可保留一位小数。
+协议未指定速度单位及平均车速统计周期。
 
 按键使用队列或回调，初始化时任选其一：
 

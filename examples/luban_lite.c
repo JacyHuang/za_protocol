@@ -35,13 +35,13 @@ int example_luban_poll(uint32_t now_ms)
     if (count < 0) { return count; }
     return za_proto_service_tick(&link, now_ms) == ZA_PROTO_OK ? 0 : -1;
 }
-void example_luban_ui(void (*set_speed)(uint16_t), void (*button)(const za_proto_event_t *))
+void example_luban_ui(void (*set_speed_tenths)(uint16_t), void (*button)(const za_proto_event_t *))
 {
     za_proto_vehicle_snapshot_t snapshot;
     za_proto_event_t event;
-    if (set_speed && za_proto_service_get_vehicle(&link, &snapshot) == ZA_PROTO_OK && za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_SPEED))
+    if (set_speed_tenths && za_proto_service_get_vehicle(&link, &snapshot) == ZA_PROTO_OK && za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_SPEED))
     {
-        set_speed(snapshot.value.speed);
+        set_speed_tenths(snapshot.value.speed);
     }
     while (za_proto_service_poll_event(&link, &event) == ZA_PROTO_OK)
     {

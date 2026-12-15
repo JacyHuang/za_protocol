@@ -17,6 +17,7 @@ extern "C" {
 #define ZA_PROTO_MAX_SUB_MCU_VERSION 254u
 #define ZA_PROTO_FAULT_CODE_LENGTH 7u
 #define ZA_PROTO_VEHICLE_KEY_COUNT 36u
+#define ZA_PROTO_SPEED_SCALE 10u /* KEY01, KEY1D set speed, KEY24 */
 
 enum
 {
@@ -326,7 +327,7 @@ typedef struct
 typedef struct
 {
     uint64_t present;
-    uint16_t speed;
+    uint16_t speed; /* KEY01，原始值为车速×10 */
     uint16_t lights;
     uint16_t cabin_temperature_raw;
     uint8_t gear;
@@ -355,7 +356,7 @@ typedef struct
     uint8_t button_event[3]; /* 编号、类型、序号；去重及动作由调用方处理 */
     uint8_t battery_level; /* 文档未定义单位及范围 */
     uint8_t cruise_switch; /* 0关闭、1开启；其他值原样保留 */
-    uint16_t cruise_speed; /* 单位/倍率与车速相同；线上偏移1处的uint16小端 */
+    uint16_t cruise_speed; /* KEY1D，设定速度×10，线上偏移1处的uint16小端 */
     int16_t outside_temperature_raw; /* int16小端；℃ = 原始值 / 10.0 */
     uint32_t main_battery_voltage_mv; /* KEY1F，原始mV小端 */
     uint32_t main_battery_current_raw; /* KEY20，原始mA小端；符号未定义 */
@@ -364,7 +365,7 @@ typedef struct
     uint8_t fault_level; /* KEY21，偏移0；协议最低等级为1 */
     za_proto_charging_t charging; /* KEY22，线上为1+4+4，不直接映射结构体布局 */
     uint8_t day_night; /* KEY23：0白天，1黑夜，其他值原样保留 */
-    uint16_t average_speed_raw; /* KEY24：2字节小端，单位、倍率及统计周期未定义 */
+    uint16_t average_speed_raw; /* KEY24，原始值为平均车速×10，单位及统计周期未定义 */
     uint8_t lengths[ZA_PROTO_VEHICLE_KEY_COUNT];
 } za_proto_vehicle_t;
 /* CANBox present: bit0 厂商，bit1 车型，bit2 版本，bit3 固件名/匹配式。 */

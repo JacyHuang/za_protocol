@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 
-#define ZA_PROTO_SERVICE_VERSION "0.12.0"
+#define ZA_PROTO_SERVICE_VERSION "0.13.0"
 
 typedef void (*za_proto_sync_fn)(void *user);
 typedef uint32_t (*za_proto_now_fn)(void *user);

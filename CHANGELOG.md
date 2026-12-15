@@ -1,5 +1,10 @@
 # Changes
 
+## 0.13.0 - 2026-12-15
+
+- Document the 10× speed scale for KEY01 and KEY24. KEY1D set speed inherits the same scale.
+- Expose `ZA_PROTO_SPEED_SCALE` for displays. C decoding and snapshots retain the wire values.
+
 ## 0.12.0 - 2026-12-15
 
 - Add vehicle KEY24, a two-byte little-endian average speed value.
