@@ -145,7 +145,13 @@ enum
     ZA_PROTO_VALUE_I16, ZA_PROTO_VALUE_U16, ZA_PROTO_VALUE_I32,
     ZA_PROTO_VALUE_U32, ZA_PROTO_VALUE_I64, ZA_PROTO_VALUE_U64
 };
-enum { ZA_PROTO_VALUE_TIRE_SIZE = 1, ZA_PROTO_VALUE_REDUCTION_RATIO = 2 };
+enum
+{
+    ZA_PROTO_VALUE_TIRE_SIZE = 1,
+    ZA_PROTO_VALUE_REDUCTION_RATIO = 2,
+    ZA_PROTO_VALUE_UTC_TIME = 3,
+    ZA_PROTO_VALUE_TOTAL_DISTANCE = 4
+};
 enum
 {
     ZA_PROTO_EVENT_CLEAR_TRIP = 1,
@@ -159,10 +165,12 @@ enum
     ZA_PROTO_PROJECTION_ANDROID_AUTO = 2,
     ZA_PROTO_PROJECTION_HICAR = 3
 };
-#define ZA_PROTO_MASTER_FIELD_COUNT 6u
-/* Snapshot bits0..3: KEY01..04; bits4/5: KEY05 value IDs1/2. */
+#define ZA_PROTO_MASTER_FIELD_COUNT 8u
+/* Snapshot bits0..3: KEY01..04; bits4..7: KEY05 value IDs1..4. */
 #define ZA_PROTO_M_TIRE_SIZE_PRESENT 0x10u
 #define ZA_PROTO_M_REDUCTION_RATIO_PRESENT 0x20u
+#define ZA_PROTO_M_UTC_TIME_PRESENT 0x40u
+#define ZA_PROTO_M_TOTAL_DISTANCE_PRESENT 0x80u
 enum
 {
     ZA_PROTO_CHARGE_IDLE = 0,
@@ -413,7 +421,7 @@ typedef struct
 } za_proto_sensor_t;
 typedef struct
 {
-    uint8_t present; /* bit0..3: KEY01..04; bit4/5: KEY05 IDs1/2 */
+    uint8_t present; /* bit0..3: KEY01..04; bit4..7: KEY05 IDs1..4 */
     uint8_t lengths[ZA_PROTO_MASTER_FIELD_COUNT];
     uint32_t heartbeat_count; /* 主机->MCU，4字节计数，回绕到0 */
     uint32_t heartbeat_interval_ms; /* MCU->主机；0关闭心跳 */
@@ -421,7 +429,9 @@ typedef struct
     uint8_t function_switches[8]; /* 64位，保留位按原始数据保留 */
     uint16_t tire_size_tenths_inch; /* ID0001，UINT16，英寸x10 */
     uint16_t reduction_ratio_tenths; /* ID0002，UINT16，减速比x10 */
-    uint8_t value_types[2]; /* 收到的类型；有效参数要求UINT16及KEY长度5 */
+    uint8_t value_types[4]; /* 按 KEY05 识别码减 1 索引，保存实际收到的类型 */
+    uint32_t utc_time; /* ID0003，UINT32，UTC 时间原始值，起点及单位未定义 */
+    uint32_t total_distance; /* ID0004，UINT32，总里程原始值，单位及倍率未定义 */
 } za_proto_master_t;
 
 /* Borrowed KEY05 view; bytes/text have no assumed encoding or NUL terminator. */

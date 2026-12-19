@@ -505,8 +505,42 @@ static void master_extensions(void)
     puts("PASS CMD05 switches, typed values, event ordering/no state dedup and invalid widths");
 }
 
+static void master_time_and_distance(void)
+{
+    fixture_t f;
+    za_proto_master_snapshot_t s;
+    za_proto_vehicle_snapshot_t vehicle;
+    const uint8_t reported[] = {0x0a,4,42,0,0,0};
+    const uint8_t both[] = {5,7,6,3,0,0,0,0,0x80, 5,7,6,4,0,0xff,0xff,0xff,0xff};
+    const uint8_t repeated[] = {5,7,6,3,0,7,0,0,0, 5,7,6,3,0,0,0,0,0};
+    const uint8_t signed_time[] = {5,7,5,3,0,0,0,0,0};
+    const uint8_t short_distance[] = {5,5,6,4,0,1,0};
+    const uint8_t utc = ZA_PROTO_M_UTC_TIME_PRESENT;
+    const uint8_t distance = ZA_PROTO_M_TOTAL_DISTANCE_PRESENT;
+    init(&f,0);
+    feed(&f,1,reported,sizeof(reported),10);
+    feed(&f,5,both,sizeof(both),20);
+    assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK);
+    assert(s.valid==(utc | distance) && s.updated==s.valid && s.changed==s.valid);
+    assert(s.value.utc_time==UINT32_C(0x80000000) && s.value.total_distance==UINT32_MAX);
+    feed(&f,5,repeated,sizeof(repeated),30);
+    assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK);
+    assert(s.valid==(utc | distance) && s.updated==utc && s.changed==utc);
+    assert(s.value.utc_time==0 && s.value.total_distance==UINT32_MAX && s.age_ms[6]==0 && s.age_ms[7]==10);
+    feed(&f,5,signed_time,sizeof(signed_time),40);
+    assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK && s.valid==distance && s.changed==utc);
+    feed(&f,5,short_distance,sizeof(short_distance),50);
+    assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK && !s.valid && s.changed==distance);
+    feed(&f,5,both,sizeof(both),60);
+    assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK && s.valid==(utc | distance));
+    assert(za_proto_service_get_vehicle(&f.service,&vehicle)==ZA_PROTO_OK && vehicle.value.total_distance==42);
+    assert(!f.starts && !f.master_events);
+    puts("PASS CMD05 UTC and total distance: independent validity, duplicate IDs, ages and CMD01 isolation");
+}
+
 int main(void)
 {
+    master_time_and_distance();
     states(); charging_and_sensor(); trip_and_energy(); average_speed(); master_and_day_night(); master_extensions(); sub_mcu_versions(); events(); transmission(); timeout_and_metadata();
     puts("All service contract tests passed.");
     return 0;

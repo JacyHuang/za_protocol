@@ -43,6 +43,14 @@ za_proto_item_t za_proto_master_u16_item(uint8_t payload[5], uint16_t id, uint16
     return (za_proto_item_t){ .key = ZA_PROTO_M_VALUE, .length = 5, .value = payload };
 }
 
+za_proto_item_t za_proto_master_u32_item(uint8_t payload[7], uint16_t id, uint32_t value)
+{
+    payload[0] = ZA_PROTO_VALUE_U32;
+    za_proto_write_u16le(payload + 1, id);
+    za_proto_write_u32le(payload + 3, value);
+    return (za_proto_item_t){ .key = ZA_PROTO_M_VALUE, .length = 7, .value = payload };
+}
+
 za_proto_result_t za_proto_master_send_started(za_proto_service_t *service)
 {
     const uint8_t state = 1;

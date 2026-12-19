@@ -808,7 +808,8 @@ static void test_maximum_payload(void)
 static void test_master_extensions(void)
 {
     static const uint8_t payload[] = {4,8,63,0,0,0,0,0,0,128,
-        5,5,4,1,0,185,0,5,5,4,2,0,125,0,6,3,1,0,1};
+        5,5,4,1,0,185,0,5,5,4,2,0,125,0,6,3,1,0,1,
+        5,7,6,3,0,0x78,0x56,0x34,0x12,5,7,6,4,0,0xff,0xff,0xff,0xff};
     static const uint8_t widths[] = {0,1,1,2,2,4,4,8,8};
     za_proto_frame_t frame; za_proto_master_t master;
     za_proto_master_value_t value; za_proto_master_event_t event;
@@ -816,9 +817,12 @@ static void test_master_extensions(void)
     unsigned type, length;
     CHECK(za_proto_frame_encode(7,5,0,payload,sizeof(payload),wire,sizeof(wire),&used)==ZA_PROTO_OK);
     CHECK(za_proto_frame_decode(wire,used,NULL,&frame)==ZA_PROTO_OK);
-    CHECK(za_proto_master_decode(&frame,&master)==ZA_PROTO_OK && master.present==0x38);
+    CHECK(za_proto_master_decode(&frame,&master)==ZA_PROTO_OK && master.present==0xf8);
     CHECK(master.function_switches[0]==63 && master.function_switches[7]==128 &&
         master.tire_size_tenths_inch==185 && master.reduction_ratio_tenths==125);
+    CHECK(master.utc_time==UINT32_C(0x12345678) && master.total_distance==UINT32_MAX);
+    CHECK(master.lengths[6]==7 && master.lengths[7]==7 &&
+        master.value_types[2]==ZA_PROTO_VALUE_U32 && master.value_types[3]==ZA_PROTO_VALUE_U32);
     memset(bytes,255,sizeof(bytes)); item.key=5; item.value=bytes;
     for(type=0;type<=9;++type) for(length=0;length<=255;++length)
     {
@@ -826,6 +830,21 @@ static void test_master_extensions(void)
         CHECK(za_proto_master_value_decode(&item,&value)==ZA_PROTO_OK);
         CHECK(value.content_valid == (length>=3 && type<9 && (type==0 || length==3u+widths[type])));
         CHECK(value.raw.length==length);
+    }
+    for (unsigned id = 1; id <= 4; ++id)
+    {
+        bytes[1] = (uint8_t)id;
+        bytes[2] = 0;
+        for (type = 0; type <= 9; ++type)
+        {
+            bytes[0] = (uint8_t)type;
+            for (length = 0; length <= 255; ++length)
+            {
+                item.length = (uint8_t)length;
+                CHECK(za_proto_master_value_decode(&item,&value)==ZA_PROTO_OK);
+                CHECK(value.content_valid == (id <= 2 ? type == 4 && length == 5 : type == 6 && length == 7));
+            }
+        }
     }
     item.key=6;
     for(length=0;length<=255;++length)

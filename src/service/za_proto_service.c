@@ -115,8 +115,10 @@ static void merge_master(za_proto_service_t *s, const za_proto_frame_t *frame)
     static const size_t offsets[] = {
         offsetof(za_proto_master_t, heartbeat_count), offsetof(za_proto_master_t, heartbeat_interval_ms),
         offsetof(za_proto_master_t, system_started), offsetof(za_proto_master_t, function_switches),
-        offsetof(za_proto_master_t, tire_size_tenths_inch), offsetof(za_proto_master_t, reduction_ratio_tenths)};
-    static const uint8_t sizes[] = {4,4,1,8,2,2}, widths[] = {4,4,1,8,5,5};
+        offsetof(za_proto_master_t, tire_size_tenths_inch), offsetof(za_proto_master_t, reduction_ratio_tenths),
+        offsetof(za_proto_master_t, utc_time), offsetof(za_proto_master_t, total_distance)};
+    static const uint8_t sizes[] = {4,4,1,8,2,2,4,4};
+    static const uint8_t types[] = {ZA_PROTO_VALUE_U16, ZA_PROTO_VALUE_U16, ZA_PROTO_VALUE_U32, ZA_PROTO_VALUE_U32};
     unsigned i;
     if (za_proto_master_decode(frame, &delta) != ZA_PROTO_OK) { return; }
     s->master_updated = delta.present;
@@ -126,6 +128,7 @@ static void merge_master(za_proto_service_t *s, const za_proto_frame_t *frame)
         uint8_t bit = (uint8_t)(1u << i);
         uint8_t *previous = (uint8_t *)&s->master + offsets[i];
         const uint8_t *value = (const uint8_t *)&delta + offsets[i];
+        unsigned width = sizes[i] + (i >= 4u ? 3u : 0u); /* KEY05 includes type and ID. */
         if (!(delta.present & bit)) { continue; }
         if (!(s->master.present & bit) || s->master.lengths[i] != delta.lengths[i] ||
             memcmp(previous, value, sizes[i]) ||
@@ -134,7 +137,7 @@ static void merge_master(za_proto_service_t *s, const za_proto_frame_t *frame)
         if (i >= 4u) { s->master.value_types[i-4u] = delta.value_types[i-4u]; }
         s->master.lengths[i] = delta.lengths[i];
         s->master_received_at_ms[i] = s->now_ms;
-        if (delta.lengths[i] == widths[i] && (i < 4u || delta.value_types[i-4u] == ZA_PROTO_VALUE_U16)) { s->master_valid |= bit; }
+        if (delta.lengths[i] == width && (i < 4u || delta.value_types[i-4u] == types[i-4u])) { s->master_valid |= bit; }
         else { s->master_valid &= (uint8_t)~bit; }
     }
     s->master.present |= delta.present;

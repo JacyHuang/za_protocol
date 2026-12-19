@@ -45,7 +45,7 @@ static void check_master(fixture_t *f, uint8_t key, const uint8_t *bytes, size_t
 static void check_heartbeat(void)
 {
     fixture_t f = {0};
-    uint8_t rx[128], tx[128], value[5];
+    uint8_t rx[128], tx[128], value[7];
     za_proto_heartbeat_t heartbeat;
     za_proto_service_t service;
     const uint64_t start = UINT64_C(4294967000);
@@ -53,6 +53,8 @@ static void check_heartbeat(void)
     const uint8_t clear[] = {ZA_PROTO_EVENT_CLEAR_TRIP, 0, 1};
     const uint8_t bluetooth[] = {2, 0, 1}, android_auto[] = {3, 0, 2}, hicar[] = {3, 0, 3};
     const uint8_t tire[] = {ZA_PROTO_VALUE_U16, ZA_PROTO_VALUE_TIRE_SIZE, 0, 185, 0};
+    const uint8_t utc[] = {6,3,0,0x78,0x56,0x34,0x12};
+    const uint8_t distance[] = {6,4,0,0xff,0xff,0xff,0xff};
     const za_proto_service_config_t config = {
         .rx_buffer = rx, .rx_capacity = sizeof(rx),
         .tx_buffer = tx, .tx_capacity = sizeof(tx),
@@ -96,6 +98,12 @@ static void check_heartbeat(void)
     item = za_proto_master_u16_item(value, ZA_PROTO_VALUE_TIRE_SIZE, 185);
     assert(za_proto_service_send_items(&service, ZA_PROTO_CMD_MASTER, &item, 1) == ZA_PROTO_OK);
     check_master(&f, ZA_PROTO_M_VALUE, tire, sizeof(tire));
+    item = za_proto_master_u32_item(value, ZA_PROTO_VALUE_UTC_TIME, UINT32_C(0x12345678));
+    assert(za_proto_service_send_items(&service, ZA_PROTO_CMD_MASTER, &item, 1) == ZA_PROTO_OK);
+    check_master(&f, ZA_PROTO_M_VALUE, utc, sizeof(utc));
+    item = za_proto_master_u32_item(value, ZA_PROTO_VALUE_TOTAL_DISTANCE, UINT32_MAX);
+    assert(za_proto_service_send_items(&service, ZA_PROTO_CMD_MASTER, &item, 1) == ZA_PROTO_OK);
+    check_master(&f, ZA_PROTO_M_VALUE, distance, sizeof(distance));
 }
 
 static int read_image(void *user, uint32_t offset, uint8_t *data, size_t length)

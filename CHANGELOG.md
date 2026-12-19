@@ -1,5 +1,13 @@
 # Changes
 
+## 0.17.0 - 2026-12-19
+
+- Support UTC time (ID 0003) and total distance (ID 0004) in CMD05/KEY05.
+  Both carry raw little-endian UINT32 values. Send them with `za_proto_master_u32_item`.
+- Track all four parameter IDs independently in the master snapshot and validate
+  the expected type and length for each known ID. Rebuild C callers with the
+  expanded master and service structures.
+
 ## 0.16.0 - 2026-12-19
 
 - Require a two-byte little-endian battery or fuel level in CMD01/KEY0F.

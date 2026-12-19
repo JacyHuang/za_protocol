@@ -226,11 +226,32 @@ if (za_proto_service_get_master(&service, &master) == ZA_PROTO_OK) {
 
 CMD05/KEY04是8字节功能开关，`master.value.function_switches`保留完整64位，
 `master.valid & 0x08`表示长度有效。KEY05包含类型1字节、识别码2字节和原始内容。
-已定义ID0001/0002均为UINT16，轮胎尺寸按英寸x10、减速比按x10。
-`master.valid & 0x10/0x20`分别判断参数有效，值为`tire_size_tenths_inch`和`reduction_ratio_tenths`；
-age_ms[4/5]分别记录参数年龄。错误类型或长度会清除对应有效位，不影响另一参数。
-其它识别码可在on_frame中遍历，使用`za_proto_master_value_decode`取得借用视图；
-先检查content_valid，文本/字节数组按实际长度使用。INT64/UINT64始终8字节，不依赖平台long宽度。
+
+| KEY05 识别码 | 类型 | `master.value` 字段 | `master.valid` 掩码 | `age_ms` 下标 |
+| --- | --- | --- | --- | --- |
+| 0001 轮胎尺寸 | UINT16 | `tire_size_tenths_inch`（英寸×10） | `ZA_PROTO_M_TIRE_SIZE_PRESENT` | 4 |
+| 0002 减速比 | UINT16 | `reduction_ratio_tenths`（×10） | `ZA_PROTO_M_REDUCTION_RATIO_PRESENT` | 5 |
+| 0003 UTC 时间 | UINT32 | `utc_time` | `ZA_PROTO_M_UTC_TIME_PRESENT` | 6 |
+| 0004 总里程 | UINT32 | `total_distance` | `ZA_PROTO_M_TOTAL_DISTANCE_PRESENT` | 7 |
+
+主机可通过 `za_proto_master_app.h` 一次发送两项参数，以下数值均为原始整数。
+
+```c
+uint8_t utc[7], distance[7];
+za_proto_item_t items[] = {
+    za_proto_master_u32_item(utc, ZA_PROTO_VALUE_UTC_TIME, 123u),
+    za_proto_master_u32_item(distance, ZA_PROTO_VALUE_TOTAL_DISTANCE, 456u)
+};
+za_proto_result_t result = za_proto_service_send_items(&service, ZA_PROTO_CMD_MASTER, items, 2);
+```
+
+接收端通过 `za_proto_service_get_master` 读取快照。用 `master.valid & ZA_PROTO_M_UTC_TIME_PRESENT` 判断 UTC 时间有效，检查当前帧时再与 `master.updated` 按位相与。
+同一识别码取帧内最后一次上报。错误类型或长度只清除该参数的有效位。
+UTC 时间和总里程按原始整数保存。CMD01/KEY0A 的车辆里程和 CMD05/KEY05 的主控里程分别存储。
+升级至 0.17.0 时，主控快照和服务结构已扩展，C 调用方须与库一起重新编译。
+
+其它识别码可在 `on_frame` 中遍历，使用 `za_proto_master_value_decode` 取得借用视图。
+先检查 `content_valid`，文本和原始字节按实际长度使用。INT64/UINT64 始终为 8 字节。
 
 KEY06 固定 3 字节，由小端 uint16 事件 ID 和 1 字节状态组成。
 

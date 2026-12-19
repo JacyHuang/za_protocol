@@ -21,6 +21,7 @@ uint32_t za_proto_heartbeat_poll(za_proto_heartbeat_t *heartbeat, za_proto_servi
 
 /* A returned item borrows payload until the caller sends it. */
 za_proto_item_t za_proto_master_u16_item(uint8_t payload[5], uint16_t id, uint16_t value);
+za_proto_item_t za_proto_master_u32_item(uint8_t payload[7], uint16_t id, uint32_t value);
 za_proto_result_t za_proto_master_send_started(za_proto_service_t *service);
 za_proto_result_t za_proto_master_send_event(za_proto_service_t *service, uint16_t id, uint8_t state);
 
