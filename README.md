@@ -7,7 +7,7 @@
 ## 协议文档
 
 **完整协议见根目录 [PROTOCOL.md](PROTOCOL.md)。** 内容从用户提供的 DOCX 整理，
-保留帧结构、36 项车辆 KEY、40 位位图、按键事件、MCU 升级、CANBox、传感器和主控通知，
+保留帧结构、37 项车辆 KEY、40 位位图、按键事件、MCU 升级、CANBox、传感器和主控通知，
 包含源文档 SHA-256。协议来源与兼容约定见 [protocol/SOURCE.md](protocol/SOURCE.md)。
 
 帧结构：`5A 4F | ID8 | CMD8 | ENC8 | LEN16LE | {KEY8 LEN8 VALUE} | CRC16LE`。
@@ -148,6 +148,29 @@ light_age_ms 支持项目自己的超时策略；未收到时为 UINT32_MAX，�
 这三个字段均为放大10倍的线上原始值，供界面使用时除以 `ZA_PROTO_SPEED_SCALE`（10）可保留一位小数。
 协议未指定速度单位及平均车速统计周期。
 
+本次里程和电量支持两种长度。先检查字段是否有效，再按 `lengths[key - 1]` 读取。
+以下示例将 A、B 都按一位小数显示，并将两种电量范围换算为百分比。
+
+```c
+if (za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_TRIP_DISTANCE)) {
+    ui_set_trip_a(snapshot.value.trip_distance / 10.0);
+    if (snapshot.value.lengths[ZA_PROTO_V_TRIP_DISTANCE - 1] == 8) {
+        ui_set_trip_b(snapshot.value.trip_distance_b / 10.0);
+    } else {
+        ui_hide_trip_b();
+    }
+}
+if (za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_LEVEL)) {
+    int wide = snapshot.value.lengths[ZA_PROTO_V_LEVEL - 1] == 2;
+    if (snapshot.value.level <= (wide ? 1000 : 100)) {
+        ui_set_level_percent(snapshot.value.level / (wide ? 10.0 : 1.0));
+    }
+}
+```
+
+预估可行驶里程 `range`（KEY0E）和动态能耗 `dynamic_energy`（KEY25）均按原始值除以 10 显示。
+升级至 0.15.0 时，`level` 扩展为 `uint16_t`，车辆快照和服务结构也有变化，C 调用方须与库一起重新编译。
+
 按键使用队列或回调，初始化时任选其一：
 
 ```c
@@ -211,9 +234,23 @@ age_ms[4/5]分别记录参数年龄。错误类型或长度会清除对应有效
 其它识别码可在on_frame中遍历，使用`za_proto_master_value_decode`取得借用视图；
 先检查content_valid，文本/字节数组按实际长度使用。INT64/UINT64始终8字节，不依赖平台long宽度。
 
-KEY06固定3字节：uint16LE事件ID＋状态；ID0001为清空本次里程，0空闲、1活动。
+KEY06 固定 3 字节，由小端 uint16 事件 ID 和 1 字节状态组成。
+
+| 事件常量 | ID | 状态 |
+| --- | --- | --- |
+| `ZA_PROTO_EVENT_CLEAR_TRIP` | 0001 | 0 空闲，1 活动 |
+| `ZA_PROTO_EVENT_BLUETOOTH_CONNECTION` | 0002 | 0 空闲，1 活动 |
+| `ZA_PROTO_EVENT_PROJECTION_CONNECTION` | 0003 | 0 未连接，1 CarPlay，2 Android Auto，3 HiCar |
+
+主机使用 `za_proto_master_app.h` 发送互联状态通知，例如 Android Auto 已连接。
+
+```c
+za_proto_result_t result = za_proto_master_send_event(
+    &service, ZA_PROTO_EVENT_PROJECTION_CONNECTION, ZA_PROTO_PROJECTION_ANDROID_AUTO);
+```
+
 初始化时配置`config.on_master_event`，在完整状态提交且解锁后逐条通知项目。
-项目仅在所需的事件ID和活动状态下执行业务；不能把空闲通知也当清空。
+接收方按 `event->id` 解释 `event->state`。只有 ID 0001 且状态为 1 时才处理里程清空。
 事件不作为可覆盖状态缓存，无协议事件序号可供去重；相同通知再次收到仍回调。
 回调中的event/raw借用指针只到返回前有效，需要排队时复制所需字段，不能重入feed/tick。
 未配置回调时仍可通过on_frame自行解析；不创建线程，不自动清空里程或发送ACK。

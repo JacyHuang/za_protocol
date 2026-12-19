@@ -16,7 +16,7 @@ extern "C" {
 #define ZA_PROTO_MAX_FIRMWARE_DATA 248u
 #define ZA_PROTO_MAX_SUB_MCU_VERSION 254u
 #define ZA_PROTO_FAULT_CODE_LENGTH 7u
-#define ZA_PROTO_VEHICLE_KEY_COUNT 36u
+#define ZA_PROTO_VEHICLE_KEY_COUNT 37u
 #define ZA_PROTO_SPEED_SCALE 10u /* KEY01, KEY1D set speed, KEY24 */
 
 enum
@@ -64,7 +64,8 @@ enum
     ZA_PROTO_V_FAULT_CODE,
     ZA_PROTO_V_CHARGING,
     ZA_PROTO_V_DAY_NIGHT,
-    ZA_PROTO_V_AVERAGE_SPEED
+    ZA_PROTO_V_AVERAGE_SPEED,
+    ZA_PROTO_V_DYNAMIC_ENERGY
 };
 enum
 {
@@ -143,8 +144,20 @@ enum
     ZA_PROTO_VALUE_I16, ZA_PROTO_VALUE_U16, ZA_PROTO_VALUE_I32,
     ZA_PROTO_VALUE_U32, ZA_PROTO_VALUE_I64, ZA_PROTO_VALUE_U64
 };
-enum { ZA_PROTO_VALUE_TIRE_SIZE = 1, ZA_PROTO_VALUE_REDUCTION_RATIO = 2,
-    ZA_PROTO_EVENT_CLEAR_TRIP = 1 };
+enum { ZA_PROTO_VALUE_TIRE_SIZE = 1, ZA_PROTO_VALUE_REDUCTION_RATIO = 2 };
+enum
+{
+    ZA_PROTO_EVENT_CLEAR_TRIP = 1,
+    ZA_PROTO_EVENT_BLUETOOTH_CONNECTION = 2,
+    ZA_PROTO_EVENT_PROJECTION_CONNECTION = 3
+};
+enum
+{
+    ZA_PROTO_PROJECTION_DISCONNECTED = 0,
+    ZA_PROTO_PROJECTION_CARPLAY = 1,
+    ZA_PROTO_PROJECTION_ANDROID_AUTO = 2,
+    ZA_PROTO_PROJECTION_HICAR = 3
+};
 #define ZA_PROTO_MASTER_FIELD_COUNT 6u
 /* Snapshot bits0..3: KEY01..04; bits4/5: KEY05 value IDs1/2. */
 #define ZA_PROTO_M_TIRE_SIZE_PRESENT 0x10u
@@ -318,7 +331,7 @@ za_proto_result_t za_proto_iterator_next(za_proto_iterator_t *it, za_proto_item_
  * 短值高位补零、长值仅取目标类型低位；数组短值补零、长值取前缀。
  * KEY21为定长复合字段，非7字节时等级、类型和代码均为0。
  * 业务应结合 lengths 使用；需要完整新格式时使用迭代器，不依赖此旧版视图。 */
-#define ZA_PROTO_V_PRESENT(key) (UINT64_C(1) << ((key)-1u)) /* key 必须为 1..36 */
+#define ZA_PROTO_V_PRESENT(key) (UINT64_C(1) << ((key)-1u)) /* key 必须为 1..ZA_PROTO_VEHICLE_KEY_COUNT */
 typedef struct
 {
     uint8_t state; /* 0未充电，1充电中，2已充满；其他值原样保留 */
@@ -339,11 +352,12 @@ typedef struct
     uint8_t hold;
     uint32_t timestamp;
     uint32_t total_distance;
-    uint32_t trip_distance; /* KEY0B，原始值放大10倍；显示时除10，勿提前整数截断 */
+    uint32_t trip_distance; /* KEY0B，本次里程 A ×10 */
+    uint32_t trip_distance_b; /* 本次里程 B ×10，仅 lengths[ZA_PROTO_V_TRIP_DISTANCE-1] 为 8 时有效 */
     uint32_t total_energy; /* KEY0C，原始值放大10倍 */
     uint32_t trip_energy; /* KEY0D，原始值放大10倍 */
-    uint32_t range;
-    uint8_t level;
+    uint32_t range; /* KEY0E，预估可行驶里程 ×10 */
+    uint16_t level; /* KEY0F，1 字节 0..100，2 字节 0..1000，按 lengths 判断 */
     uint8_t drive_mode;
     uint8_t tire_pressure[4];
     uint8_t tire_temperature[4];
@@ -367,6 +381,7 @@ typedef struct
     za_proto_charging_t charging; /* KEY22，线上为1+4+4，不直接映射结构体布局 */
     uint8_t day_night; /* KEY23：0白天，1黑夜，其他值原样保留 */
     uint16_t average_speed_raw; /* KEY24，原始值为平均车速×10，单位及统计周期未定义 */
+    uint32_t dynamic_energy; /* KEY25，动态能耗（油耗）×10 */
     uint8_t lengths[ZA_PROTO_VEHICLE_KEY_COUNT];
 } za_proto_vehicle_t;
 /* CANBox present: bit0 厂商，bit1 车型，bit2 版本，bit3 固件名/匹配式。 */
@@ -419,7 +434,7 @@ typedef struct
 typedef struct
 {
     uint16_t id;
-    uint8_t state, content_valid; /* 0空闲、1活动；其他值保留 */
+    uint8_t state, content_valid; /* 默认 0 空闲、1 活动，互联状态见 ZA_PROTO_PROJECTION_* */
     za_proto_item_t raw;
 } za_proto_master_event_t;
 typedef struct

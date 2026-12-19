@@ -51,6 +51,7 @@ static void check_heartbeat(void)
     const uint64_t start = UINT64_C(4294967000);
     const uint8_t stopped[] = {1}, first[] = {0, 0, 0, 0}, second[] = {1, 0, 0, 0};
     const uint8_t clear[] = {ZA_PROTO_EVENT_CLEAR_TRIP, 0, 1};
+    const uint8_t bluetooth[] = {2, 0, 1}, android_auto[] = {3, 0, 2}, hicar[] = {3, 0, 3};
     const uint8_t tire[] = {ZA_PROTO_VALUE_U16, ZA_PROTO_VALUE_TIRE_SIZE, 0, 185, 0};
     const za_proto_service_config_t config = {
         .rx_buffer = rx, .rx_capacity = sizeof(rx),
@@ -82,6 +83,16 @@ static void check_heartbeat(void)
     assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_CLEAR_TRIP, 1) == ZA_PROTO_OK);
     check_master(&f, ZA_PROTO_M_EVENT, clear, sizeof(clear));
     assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_CLEAR_TRIP, 2) == ZA_PROTO_ERR_ARGUMENT);
+    assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_BLUETOOTH_CONNECTION, 1) == ZA_PROTO_OK);
+    check_master(&f, ZA_PROTO_M_EVENT, bluetooth, sizeof(bluetooth));
+    assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_BLUETOOTH_CONNECTION, 2) == ZA_PROTO_ERR_ARGUMENT);
+    assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_PROJECTION_CONNECTION,
+        ZA_PROTO_PROJECTION_ANDROID_AUTO) == ZA_PROTO_OK);
+    check_master(&f, ZA_PROTO_M_EVENT, android_auto, sizeof(android_auto));
+    assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_PROJECTION_CONNECTION,
+        ZA_PROTO_PROJECTION_HICAR) == ZA_PROTO_OK);
+    check_master(&f, ZA_PROTO_M_EVENT, hicar, sizeof(hicar));
+    assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_PROJECTION_CONNECTION, 4) == ZA_PROTO_ERR_ARGUMENT);
     item = za_proto_master_u16_item(value, ZA_PROTO_VALUE_TIRE_SIZE, 185);
     assert(za_proto_service_send_items(&service, ZA_PROTO_CMD_MASTER, &item, 1) == ZA_PROTO_OK);
     check_master(&f, ZA_PROTO_M_VALUE, tire, sizeof(tire));

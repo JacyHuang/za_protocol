@@ -11,6 +11,8 @@ typedef struct
     za_proto_sub_mcu_slot_t versions[2];
     size_t wire_length, write_limit;
     unsigned depth, tx_depth, frames, events, errors, fail_write, starts, master_events;
+    uint16_t last_event_id;
+    uint8_t last_event_state;
 } fixture_t;
 static void lock_state(void *user)
 {
@@ -82,9 +84,14 @@ static void event_callback(void *user, const za_proto_event_t *event)
 static void master_event_callback(void *user, const za_proto_master_event_t *event)
 {
     fixture_t *f=(fixture_t *)user; za_proto_master_snapshot_t snapshot;
-    assert(!f->depth && event->content_valid && event->id==1);
+    assert(!f->depth && event->content_valid);
     assert(za_proto_service_get_master(&f->service,&snapshot)==ZA_PROTO_OK);
-    assert((snapshot.valid & 0x38)==0x38 && snapshot.value.tire_size_tenths_inch==185);
+    if (event->id == ZA_PROTO_EVENT_CLEAR_TRIP)
+    {
+        assert((snapshot.valid & 0x38)==0x38 && snapshot.value.tire_size_tenths_inch==185);
+    }
+    f->last_event_id = event->id;
+    f->last_event_state = event->state;
     ++f->master_events;
 }
 static void error_callback(void *user, za_proto_result_t error)
@@ -213,6 +220,42 @@ static void charging_and_sensor(void)
     assert(za_proto_service_get_sensor(NULL,&sensor) == ZA_PROTO_ERR_ARGUMENT &&
         za_proto_service_get_sensor(&f.service,NULL) == ZA_PROTO_ERR_ARGUMENT);
     puts("PASS charging sentinel/width/change and independent lux snapshot, zero, command isolation, age/wrap and rejection");
+}
+
+static void trip_and_energy(void)
+{
+    fixture_t f;
+    za_proto_vehicle_snapshot_t s;
+    const uint8_t extended[] = {
+        0x0b,8,123,0,0,0,0xc8,1,0,0, 0x0e,4,0xb8,0x0b,0,0,
+        0x0f,2,0x52,3, 0x25,4,0x78,0x56,0x34,0x12
+    };
+    const uint8_t zero_b[] = {0x0b,8,123,0,0,0,0,0,0,0};
+    const uint8_t short_form[] = {0x0b,4,123,0,0,0, 0x0f,1,85};
+    const uint8_t invalid[] = {0x0b,5,0,0,0,0,0, 0x0f,3,0,0,0, 0x25,2,1,0};
+    const uint64_t trip = ZA_PROTO_V_PRESENT(ZA_PROTO_V_TRIP_DISTANCE);
+    const uint64_t level = ZA_PROTO_V_PRESENT(ZA_PROTO_V_LEVEL);
+    const uint64_t energy = ZA_PROTO_V_PRESENT(ZA_PROTO_V_DYNAMIC_ENERGY);
+    init(&f,0);
+    feed(&f,1,extended,sizeof(extended),10);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK);
+    assert(s.valid == (trip | level | energy | ZA_PROTO_V_PRESENT(ZA_PROTO_V_RANGE)));
+    assert(s.value.trip_distance == 123 && s.value.trip_distance_b == 456 && s.value.range == 3000);
+    assert(s.value.level == 850 && s.value.dynamic_energy == UINT32_C(0x12345678));
+    feed(&f,1,zero_b,sizeof(zero_b),20);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK && s.changed == trip);
+    assert(s.value.lengths[ZA_PROTO_V_TRIP_DISTANCE-1] == 8 && s.value.trip_distance_b == 0);
+    assert(s.value.level == 850 && s.age_ms[ZA_PROTO_V_DYNAMIC_ENERGY-1] == 10);
+    feed(&f,1,extended,sizeof(extended),30);
+    feed(&f,1,short_form,sizeof(short_form),40);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK && s.changed == (trip | level));
+    assert((s.valid & (trip | level)) == (trip | level) && s.value.trip_distance_b == 0);
+    assert(s.value.lengths[ZA_PROTO_V_TRIP_DISTANCE-1] == 4 && s.value.trip_distance == 123);
+    assert(s.value.lengths[ZA_PROTO_V_LEVEL-1] == 1 && s.value.level == 85);
+    feed(&f,1,invalid,sizeof(invalid),50);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK);
+    assert(s.valid == ZA_PROTO_V_PRESENT(ZA_PROTO_V_RANGE) && s.value.range == 3000);
+    puts("PASS A/B trip updates, level widths, range and dynamic energy");
 }
 
 static void average_speed(void)
@@ -430,6 +473,8 @@ static void master_extensions(void)
         5,5,4,1,0,185,0,5,5,4,2,0,125,0,6,3,1,0,0};
     static const uint8_t wrong_type[]={5,5,3,1,0,185,0};
     static const uint8_t wrong_event[]={6,5,1,0,1,0,0};
+    static const uint8_t bluetooth[]={6,3,2,0,1};
+    static const uint8_t projection[]={6,3,3,0,3};
     init(&f,0); feed(&f,5,payload,sizeof(payload),20);
     assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK && s.valid==0x38 && s.changed==0x38);
     assert(f.master_events==2 && s.value.function_switches[7]==128 && s.value.reduction_ratio_tenths==125);
@@ -439,13 +484,18 @@ static void master_extensions(void)
     assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK && !(s.valid & 0x10) &&
         (s.valid & 0x28)==0x28 && s.changed==0x10 && s.age_ms[4]==0 && s.age_ms[5]==5);
     feed(&f,5,wrong_event,sizeof(wrong_event),35);
-    assert(f.master_events==4);
+    assert(f.master_events==4 && f.last_event_id==ZA_PROTO_EVENT_CLEAR_TRIP && f.last_event_state==0);
+    feed(&f,5,bluetooth,sizeof(bluetooth),36);
+    assert(f.master_events==5 && f.last_event_id==ZA_PROTO_EVENT_BLUETOOTH_CONNECTION && f.last_event_state==1);
+    feed(&f,5,projection,sizeof(projection),37);
+    assert(f.master_events==6 && f.last_event_id==ZA_PROTO_EVENT_PROJECTION_CONNECTION &&
+        f.last_event_state==ZA_PROTO_PROJECTION_HICAR);
     puts("PASS CMD05 switches, typed values, event ordering/no state dedup and invalid widths");
 }
 
 int main(void)
 {
-    states(); charging_and_sensor(); average_speed(); master_and_day_night(); master_extensions(); sub_mcu_versions(); events(); transmission(); timeout_and_metadata();
+    states(); charging_and_sensor(); trip_and_energy(); average_speed(); master_and_day_night(); master_extensions(); sub_mcu_versions(); events(); transmission(); timeout_and_metadata();
     puts("All service contract tests passed.");
     return 0;
 }

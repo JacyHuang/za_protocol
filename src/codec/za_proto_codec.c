@@ -295,6 +295,7 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *f, za_proto_ve
                 break;
             case ZA_PROTO_V_TRIP_DISTANCE:
                 v.trip_distance = read_item_number(&item, sizeof(v.trip_distance));
+                v.trip_distance_b = item.length == 8u ? za_proto_read_u32le(item.value + 4) : 0;
                 break;
             case ZA_PROTO_V_TOTAL_ENERGY:
                 v.total_energy = read_item_number(&item, sizeof(v.total_energy));
@@ -306,7 +307,7 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *f, za_proto_ve
                 v.range = read_item_number(&item, sizeof(v.range));
                 break;
             case ZA_PROTO_V_LEVEL:
-                v.level = (uint8_t)read_item_number(&item, sizeof(v.level));
+                v.level = (uint16_t)read_item_number(&item, sizeof(v.level));
                 break;
             case ZA_PROTO_V_DRIVE_MODE:
                 v.drive_mode = (uint8_t)read_item_number(&item, sizeof(v.drive_mode));
@@ -384,6 +385,9 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *f, za_proto_ve
                 break;
             case ZA_PROTO_V_AVERAGE_SPEED:
                 v.average_speed_raw = (uint16_t)read_item_number(&item, sizeof(v.average_speed_raw));
+                break;
+            case ZA_PROTO_V_DYNAMIC_ENERGY:
+                v.dynamic_energy = read_item_number(&item, sizeof(v.dynamic_energy));
                 break;
             case ZA_PROTO_V_CHARGING:
             {

@@ -18,7 +18,7 @@ static const field_t fields[ZA_PROTO_VEHICLE_KEY_COUNT] =
     FIELD(outside_temperature_raw,2), FIELD(main_battery_voltage_mv,4),
     FIELD(main_battery_current_raw,4), {0,0,ZA_PROTO_FAULT_CODE_LENGTH},
     {0,0,9}, /* Charging members are decoded separately, without packed structs. */
-    FIELD(day_night,1), FIELD(average_speed_raw,2)
+    FIELD(day_night,1), FIELD(average_speed_raw,2), FIELD(dynamic_energy,4)
 };
 #undef FIELD
 
@@ -49,19 +49,26 @@ static void merge_vehicle(za_proto_service_t *s, const za_proto_frame_t *frame)
     {
         uint64_t bit = ZA_PROTO_V_PRESENT(i + 1u);
         const field_t *field = &fields[i];
+        unsigned key = i + 1u;
         if (!(delta.present & bit)) { continue; }
         if (!(s->vehicle.present & bit) || s->vehicle.lengths[i] != delta.lengths[i])
         {
             s->changed |= bit;
         }
-        if (i + 1u == ZA_PROTO_V_CRUISE_CONTROL)
+        if (key == ZA_PROTO_V_TRIP_DISTANCE)
+        {
+            /* The generic field copy below handles A. A short report also clears B. */
+            if (s->vehicle.trip_distance_b != delta.trip_distance_b) { s->changed |= bit; }
+            s->vehicle.trip_distance_b = delta.trip_distance_b;
+        }
+        if (key == ZA_PROTO_V_CRUISE_CONTROL)
         {
             if (s->vehicle.cruise_switch != delta.cruise_switch ||
                 s->vehicle.cruise_speed != delta.cruise_speed) { s->changed |= bit; }
             s->vehicle.cruise_switch = delta.cruise_switch;
             s->vehicle.cruise_speed = delta.cruise_speed;
         }
-        else if (i + 1u == ZA_PROTO_V_FAULT_CODE)
+        else if (key == ZA_PROTO_V_FAULT_CODE)
         {
             if (s->vehicle.fault_level != delta.fault_level ||
                 s->vehicle.fault_type != delta.fault_type ||
@@ -70,7 +77,7 @@ static void merge_vehicle(za_proto_service_t *s, const za_proto_frame_t *frame)
             s->vehicle.fault_type = delta.fault_type;
             s->vehicle.fault_code = delta.fault_code;
         }
-        else if (i + 1u == ZA_PROTO_V_CHARGING)
+        else if (key == ZA_PROTO_V_CHARGING)
         {
             if (s->vehicle.charging.state != delta.charging.state ||
                 s->vehicle.charging.voltage_mv != delta.charging.voltage_mv ||
@@ -86,7 +93,9 @@ static void merge_vehicle(za_proto_service_t *s, const za_proto_frame_t *frame)
         }
         s->vehicle.lengths[i] = delta.lengths[i];
         s->received_at_ms[i] = s->now_ms;
-        if (delta.lengths[i] == field->width) { s->valid |= bit; }
+        if (delta.lengths[i] == field->width ||
+            (key == ZA_PROTO_V_TRIP_DISTANCE && delta.lengths[i] == 8u) ||
+            (key == ZA_PROTO_V_LEVEL && delta.lengths[i] == 2u)) { s->valid |= bit; }
         else { s->valid &= ~bit; }
     }
     s->vehicle.present |= delta.present;

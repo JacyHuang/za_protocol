@@ -54,7 +54,8 @@ za_proto_result_t za_proto_master_send_event(za_proto_service_t *service, uint16
 {
     uint8_t data[3];
 
-    if (state > 1u) return ZA_PROTO_ERR_ARGUMENT;
+    if (state > (id == ZA_PROTO_EVENT_PROJECTION_CONNECTION ? ZA_PROTO_PROJECTION_HICAR : 1u))
+        return ZA_PROTO_ERR_ARGUMENT;
     za_proto_write_u16le(data, id);
     data[2] = state;
     return send_item(service, ZA_PROTO_M_EVENT, data, sizeof(data));

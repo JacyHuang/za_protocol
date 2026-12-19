@@ -1,5 +1,15 @@
 # Changes
 
+## 0.15.0 - 2026-12-19
+
+- Decode the optional second trip distance in KEY0B and both KEY0F level widths.
+  Check the reported length to distinguish the two formats. Rebuild C callers
+  with the new vehicle and service layouts, including the widened 16-bit level.
+- Apply the documented 10× scale to estimated range (KEY0E) and add dynamic
+  consumption (KEY25). Snapshots retain the raw values.
+- Add Bluetooth and projection connection events to CMD05/KEY06. The master
+  helper accepts states 0 through 3 for projection ID 0003.
+
 ## 0.14.0 - 2026-12-15
 
 - Add the KEY1B backlight-on button at 0x28. Screen-off keeps its own ID, 0x1D.
