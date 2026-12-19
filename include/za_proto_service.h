@@ -6,7 +6,7 @@
 extern "C" {
 #endif
 
-#define ZA_PROTO_SERVICE_VERSION "0.15.0"
+#define ZA_PROTO_SERVICE_VERSION "0.16.0"
 
 typedef void (*za_proto_sync_fn)(void *user);
 typedef uint32_t (*za_proto_now_fn)(void *user);
@@ -16,7 +16,7 @@ typedef int (*za_proto_write_fn)(void *user, const uint8_t *bytes, size_t length
 typedef struct
 {
     za_proto_vehicle_t value; /* Accumulated raw values; present means ever received. */
-    uint64_t valid; /* Exact documented lengths; reserved values stay raw. */
+    uint64_t valid; /* Documented lengths plus the 0..1000 range for KEY0F. */
     uint64_t updated; /* Fields present in the last known vehicle frame. */
     uint64_t changed; /* Value/length changes in that frame, not a consumer cursor. */
     uint32_t revision;

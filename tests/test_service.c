@@ -233,6 +233,9 @@ static void trip_and_energy(void)
     const uint8_t zero_b[] = {0x0b,8,123,0,0,0,0,0,0,0};
     const uint8_t short_form[] = {0x0b,4,123,0,0,0, 0x0f,1,85};
     const uint8_t invalid[] = {0x0b,5,0,0,0,0,0, 0x0f,3,0,0,0, 0x25,2,1,0};
+    const uint8_t full[] = {0x0f,2,0xe8,3};
+    const uint8_t above_max[] = {0x0f,2,0xe9,3};
+    const uint8_t empty[] = {0x0f,2,0,0};
     const uint64_t trip = ZA_PROTO_V_PRESENT(ZA_PROTO_V_TRIP_DISTANCE);
     const uint64_t level = ZA_PROTO_V_PRESENT(ZA_PROTO_V_LEVEL);
     const uint64_t energy = ZA_PROTO_V_PRESENT(ZA_PROTO_V_DYNAMIC_ENERGY);
@@ -249,13 +252,22 @@ static void trip_and_energy(void)
     feed(&f,1,extended,sizeof(extended),30);
     feed(&f,1,short_form,sizeof(short_form),40);
     assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK && s.changed == (trip | level));
-    assert((s.valid & (trip | level)) == (trip | level) && s.value.trip_distance_b == 0);
+    assert((s.valid & (trip | level)) == trip && s.value.trip_distance_b == 0);
     assert(s.value.lengths[ZA_PROTO_V_TRIP_DISTANCE-1] == 4 && s.value.trip_distance == 123);
-    assert(s.value.lengths[ZA_PROTO_V_LEVEL-1] == 1 && s.value.level == 85);
+    assert(s.value.lengths[ZA_PROTO_V_LEVEL-1] == 1 && s.value.level == 0);
     feed(&f,1,invalid,sizeof(invalid),50);
     assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK);
     assert(s.valid == ZA_PROTO_V_PRESENT(ZA_PROTO_V_RANGE) && s.value.range == 3000);
-    puts("PASS A/B trip updates, level widths, range and dynamic energy");
+    feed(&f,1,full,sizeof(full),60);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK);
+    assert(za_proto_vehicle_field_ok(&s,ZA_PROTO_V_LEVEL) && s.value.level == 1000);
+    feed(&f,1,above_max,sizeof(above_max),70);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK);
+    assert(!za_proto_vehicle_field_ok(&s,ZA_PROTO_V_LEVEL) && s.value.level == 1001);
+    feed(&f,1,empty,sizeof(empty),80);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK);
+    assert(za_proto_vehicle_field_ok(&s,ZA_PROTO_V_LEVEL) && s.value.level == 0);
+    puts("PASS A/B trip updates, fixed two-byte level 0..1000, range and dynamic energy");
 }
 
 static void average_speed(void)

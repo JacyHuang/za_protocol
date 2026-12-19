@@ -148,8 +148,8 @@ light_age_ms 支持项目自己的超时策略；未收到时为 UINT32_MAX，�
 这三个字段均为放大10倍的线上原始值，供界面使用时除以 `ZA_PROTO_SPEED_SCALE`（10）可保留一位小数。
 协议未指定速度单位及平均车速统计周期。
 
-本次里程和电量支持两种长度。先检查字段是否有效，再按 `lengths[key - 1]` 读取。
-以下示例将 A、B 都按一位小数显示，并将两种电量范围换算为百分比。
+本次里程按长度区分 A 和 A/B。剩余电量（油量）KEY0F 固定 2 字节小端，范围 0～1000。
+`za_proto_vehicle_field_ok` 会检查 KEY0F 的长度和范围。以下示例将原始值 850 显示为 85.0%。
 
 ```c
 if (za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_TRIP_DISTANCE)) {
@@ -161,15 +161,13 @@ if (za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_TRIP_DISTANCE)) {
     }
 }
 if (za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_LEVEL)) {
-    int wide = snapshot.value.lengths[ZA_PROTO_V_LEVEL - 1] == 2;
-    if (snapshot.value.level <= (wide ? 1000 : 100)) {
-        ui_set_level_percent(snapshot.value.level / (wide ? 10.0 : 1.0));
-    }
+    ui_set_level_percent(snapshot.value.level / 10.0);
 }
 ```
 
 预估可行驶里程 `range`（KEY0E）和动态能耗 `dynamic_energy`（KEY25）均按原始值除以 10 显示。
-升级至 0.15.0 时，`level` 扩展为 `uint16_t`，车辆快照和服务结构也有变化，C 调用方须与库一起重新编译。
+使用 `za_proto_vehicle_decode` 直接读取时，先检查 KEY0F 的存在位、长度为 2 且 `level <= ZA_PROTO_LEVEL_MAX`。
+例如 `0F 02 52 03` 为 850，`0F 02 00 00` 为有效零值。旧的单字节上报会使快照中该字段失效。
 
 按键使用队列或回调，初始化时任选其一：
 

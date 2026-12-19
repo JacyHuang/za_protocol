@@ -9,7 +9,7 @@ static const field_t fields[ZA_PROTO_VEHICLE_KEY_COUNT] =
     FIELD(acc,1), FIELD(brake,1), FIELD(seatbelt,1), FIELD(hold,1),
     FIELD(timestamp,4), FIELD(total_distance,4), FIELD(trip_distance,4),
     FIELD(total_energy,4), FIELD(trip_energy,4), FIELD(range,4),
-    FIELD(level,1), FIELD(drive_mode,1), FIELD(tire_pressure,4),
+    FIELD(level,2), FIELD(drive_mode,1), FIELD(tire_pressure,4),
     FIELD(tire_temperature,4), FIELD(cabin_temperature_raw,2),
     FIELD(lane_warning,1), FIELD(handbrake,1), FIELD(rpm_raw,1),
     FIELD(water_temperature_raw,2), FIELD(faults,5), FIELD(warnings,5),
@@ -50,6 +50,7 @@ static void merge_vehicle(za_proto_service_t *s, const za_proto_frame_t *frame)
         uint64_t bit = ZA_PROTO_V_PRESENT(i + 1u);
         const field_t *field = &fields[i];
         unsigned key = i + 1u;
+        int valid = delta.lengths[i] == field->width;
         if (!(delta.present & bit)) { continue; }
         if (!(s->vehicle.present & bit) || s->vehicle.lengths[i] != delta.lengths[i])
         {
@@ -57,9 +58,14 @@ static void merge_vehicle(za_proto_service_t *s, const za_proto_frame_t *frame)
         }
         if (key == ZA_PROTO_V_TRIP_DISTANCE)
         {
+            valid = valid || delta.lengths[i] == 8u;
             /* The generic field copy below handles A. A short report also clears B. */
             if (s->vehicle.trip_distance_b != delta.trip_distance_b) { s->changed |= bit; }
             s->vehicle.trip_distance_b = delta.trip_distance_b;
+        }
+        else if (key == ZA_PROTO_V_LEVEL)
+        {
+            valid = valid && delta.level <= ZA_PROTO_LEVEL_MAX;
         }
         if (key == ZA_PROTO_V_CRUISE_CONTROL)
         {
@@ -93,9 +99,7 @@ static void merge_vehicle(za_proto_service_t *s, const za_proto_frame_t *frame)
         }
         s->vehicle.lengths[i] = delta.lengths[i];
         s->received_at_ms[i] = s->now_ms;
-        if (delta.lengths[i] == field->width ||
-            (key == ZA_PROTO_V_TRIP_DISTANCE && delta.lengths[i] == 8u) ||
-            (key == ZA_PROTO_V_LEVEL && delta.lengths[i] == 2u)) { s->valid |= bit; }
+        if (valid) { s->valid |= bit; }
         else { s->valid &= ~bit; }
     }
     s->vehicle.present |= delta.present;

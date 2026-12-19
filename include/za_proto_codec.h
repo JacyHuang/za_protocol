@@ -17,6 +17,7 @@ extern "C" {
 #define ZA_PROTO_MAX_SUB_MCU_VERSION 254u
 #define ZA_PROTO_FAULT_CODE_LENGTH 7u
 #define ZA_PROTO_VEHICLE_KEY_COUNT 37u
+#define ZA_PROTO_LEVEL_MAX 1000u /* CMD01/KEY0F */
 #define ZA_PROTO_SPEED_SCALE 10u /* KEY01, KEY1D set speed, KEY24 */
 
 enum
@@ -329,7 +330,7 @@ za_proto_result_t za_proto_iterator_next(za_proto_iterator_t *it, za_proto_item_
  * 重复 KEY 最后一个覆盖前一个；未知 KEY 可通过迭代器读取。
  * lengths[key-1] 保存实际收到的长度（包括0）。便捷数值视图按小端读取，
  * 短值高位补零、长值仅取目标类型低位；数组短值补零、长值取前缀。
- * KEY21为定长复合字段，非7字节时等级、类型和代码均为0。
+ * KEY0F 非 2 字节时 level 为 0。KEY21 非 7 字节时等级、类型和代码均为 0。
  * 业务应结合 lengths 使用；需要完整新格式时使用迭代器，不依赖此旧版视图。 */
 #define ZA_PROTO_V_PRESENT(key) (UINT64_C(1) << ((key)-1u)) /* key 必须为 1..ZA_PROTO_VEHICLE_KEY_COUNT */
 typedef struct
@@ -357,7 +358,7 @@ typedef struct
     uint32_t total_energy; /* KEY0C，原始值放大10倍 */
     uint32_t trip_energy; /* KEY0D，原始值放大10倍 */
     uint32_t range; /* KEY0E，预估可行驶里程 ×10 */
-    uint16_t level; /* KEY0F，1 字节 0..100，2 字节 0..1000，按 lengths 判断 */
+    uint16_t level; /* KEY0F，固定 2 字节小端，原始值 0..1000 */
     uint8_t drive_mode;
     uint8_t tire_pressure[4];
     uint8_t tire_temperature[4];

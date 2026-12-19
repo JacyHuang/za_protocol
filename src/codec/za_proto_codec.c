@@ -307,7 +307,7 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *f, za_proto_ve
                 v.range = read_item_number(&item, sizeof(v.range));
                 break;
             case ZA_PROTO_V_LEVEL:
-                v.level = (uint16_t)read_item_number(&item, sizeof(v.level));
+                v.level = item.length == 2u ? za_proto_read_u16le(item.value) : 0;
                 break;
             case ZA_PROTO_V_DRIVE_MODE:
                 v.drive_mode = (uint8_t)read_item_number(&item, sizeof(v.drive_mode));

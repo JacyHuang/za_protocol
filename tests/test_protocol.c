@@ -42,7 +42,7 @@ static void test_crc_and_golden(void)
 
 static void test_all_vehicle_fields(void)
 {
-    const uint8_t lengths[] = {2, 1, 2, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 1, 1, 4, 4, 2, 1, 1, 1, 2, 5, 5, 5, 3, 1, 3, 2, 4, 4, 7, 9, 1, 2, 4};
+    const uint8_t lengths[] = {2, 1, 2, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 2, 1, 4, 4, 2, 1, 1, 1, 2, 5, 5, 5, 3, 1, 3, 2, 4, 4, 7, 9, 1, 2, 4};
     uint8_t payload[256];
     uint8_t out[300];
     uint8_t value[9];
@@ -54,17 +54,23 @@ static void test_all_vehicle_fields(void)
     for (key = 1; key <= sizeof(lengths); ++key)
     {
         memset(value, (int)key, sizeof(value));
+        if (key == ZA_PROTO_V_LEVEL)
+        {
+            value[0] = 0x52;
+            value[1] = 0x03;
+        }
         CHECK(za_proto_tlv_append(
                   payload, sizeof(payload), &used, (uint8_t)key, value, lengths[key - 1]) == ZA_PROTO_OK);
     }
     CHECK(za_proto_frame_encode(255, 1, 0, payload, used, out, sizeof(out), &n) == ZA_PROTO_OK);
     CHECK(za_proto_frame_decode(out, n, NULL, &f) == ZA_PROTO_OK && za_proto_vehicle_decode(&f, &v) == ZA_PROTO_OK);
-    CHECK(n == 189 && v.present == UINT64_C(0x1fffffffff) && v.speed == 0x0101 && v.gear == 2 && v.lights == 0x0303);
+    CHECK(n == 190 && v.present == UINT64_C(0x1fffffffff) && v.speed == 0x0101 && v.gear == 2 && v.lights == 0x0303);
     CHECK(v.doors == 4 && v.acc == 5 && v.brake == 6 && v.seatbelt == 7 && v.hold == 8);
     CHECK(v.timestamp == 0x09090909u && v.total_distance == 0x0a0a0a0au &&
           v.trip_distance == 0x0b0b0b0bu);
     CHECK(v.total_energy == 0x0c0c0c0cu && v.trip_energy == 0x0d0d0d0du && v.range == 0x0e0e0e0eu);
-    CHECK(v.level == 15 && v.drive_mode == 16 && v.cabin_temperature_raw == 0x1313);
+    CHECK(v.level == 850 && v.lengths[ZA_PROTO_V_LEVEL - 1] == 2);
+    CHECK(v.drive_mode == 16 && v.cabin_temperature_raw == 0x1313);
     for (key = 0; key < 4; ++key)
     {
         CHECK(v.tire_pressure[key] == 17 && v.tire_temperature[key] == 18);
@@ -522,7 +528,7 @@ static void test_received_key_lengths(void)
                     }
                     if (key == ZA_PROTO_V_LEVEL)
                     {
-                        CHECK(v.level == (length == 0 ? 0 : length == 1 ? 0xa5 : 0xa5a5));
+                        CHECK(v.level == (length == 2 ? 0xa5a5 : 0));
                     }
                     if (key == ZA_PROTO_V_CRUISE_CONTROL)
                     {

@@ -1,5 +1,11 @@
 # Changes
 
+## 0.16.0 - 2026-12-19
+
+- Require a two-byte little-endian battery or fuel level in CMD01/KEY0F.
+  The service marks the field invalid for other lengths or values above 1000.
+  For example, 850 is encoded as `0F 02 52 03`.
+
 ## 0.15.0 - 2026-12-19
 
 - Decode the optional second trip distance in KEY0B and both KEY0F level widths.
