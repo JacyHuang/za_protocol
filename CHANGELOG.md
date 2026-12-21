@@ -1,5 +1,11 @@
 # Changes
 
+## 0.18.0 - 2026-12-21
+
+- Add `ZA_PROTO_EVENT_CLEAR_TOTAL_DISTANCE` (CMD05/KEY06, ID 0004).
+  Use state 1 for active and 0 for idle. Each notification reaches the event
+  callback without modifying the KEY05 total distance or CMD01 vehicle snapshot.
+
 ## 0.17.0 - 2026-12-19
 
 - Support UTC time (ID 0003) and total distance (ID 0004) in CMD05/KEY05.

@@ -260,6 +260,7 @@ KEY06 固定 3 字节，由小端 uint16 事件 ID 和 1 字节状态组成。
 | `ZA_PROTO_EVENT_CLEAR_TRIP` | 0001 | 0 空闲，1 活动 |
 | `ZA_PROTO_EVENT_BLUETOOTH_CONNECTION` | 0002 | 0 空闲，1 活动 |
 | `ZA_PROTO_EVENT_PROJECTION_CONNECTION` | 0003 | 0 未连接，1 CarPlay，2 Android Auto，3 HiCar |
+| `ZA_PROTO_EVENT_CLEAR_TOTAL_DISTANCE` | 0004 | 0 空闲，1 活动 |
 
 主机使用 `za_proto_master_app.h` 发送互联状态通知，例如 Android Auto 已连接。
 
@@ -269,7 +270,9 @@ za_proto_result_t result = za_proto_master_send_event(
 ```
 
 初始化时配置`config.on_master_event`，在完整状态提交且解锁后逐条通知项目。
-接收方按 `event->id` 解释 `event->state`。只有 ID 0001 且状态为 1 时才处理里程清空。
+接收方检查 `event->id` 和 `event->state`。状态为 1 时，0001 表示清空本次里程，0004 表示清空总里程。状态为 0 时两者均为空闲。
+主机调用 `za_proto_master_send_event(&service, ZA_PROTO_EVENT_CLEAR_TOTAL_DISTANCE, 1)` 可发送清空总里程通知。
+KEY06 事件不会改写 KEY05 的总里程参数或 CMD01 的车辆里程快照。
 事件不作为可覆盖状态缓存，无协议事件序号可供去重；相同通知再次收到仍回调。
 回调中的event/raw借用指针只到返回前有效，需要排队时复制所需字段，不能重入feed/tick。
 未配置回调时仍可通过on_frame自行解析；不创建线程，不自动清空里程或发送ACK。

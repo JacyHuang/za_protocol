@@ -515,6 +515,7 @@ static void master_time_and_distance(void)
     const uint8_t repeated[] = {5,7,6,3,0,7,0,0,0, 5,7,6,3,0,0,0,0,0};
     const uint8_t signed_time[] = {5,7,5,3,0,0,0,0,0};
     const uint8_t short_distance[] = {5,5,6,4,0,1,0};
+    const uint8_t clear_total[] = {6,3,4,0,1}, total_idle[] = {6,3,4,0,0};
     const uint8_t utc = ZA_PROTO_M_UTC_TIME_PRESENT;
     const uint8_t distance = ZA_PROTO_M_TOTAL_DISTANCE_PRESENT;
     init(&f,0);
@@ -535,7 +536,18 @@ static void master_time_and_distance(void)
     assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK && s.valid==(utc | distance));
     assert(za_proto_service_get_vehicle(&f.service,&vehicle)==ZA_PROTO_OK && vehicle.value.total_distance==42);
     assert(!f.starts && !f.master_events);
-    puts("PASS CMD05 UTC and total distance: independent validity, duplicate IDs, ages and CMD01 isolation");
+
+    /* KEY06 event 0004 must not overwrite KEY05 parameter 0004 or CMD01 mileage. */
+    feed(&f,5,clear_total,sizeof(clear_total),70);
+    assert(f.master_events==1 && f.last_event_id==ZA_PROTO_EVENT_CLEAR_TOTAL_DISTANCE && f.last_event_state==1);
+    feed(&f,5,clear_total,sizeof(clear_total),80);
+    assert(f.master_events==2 && f.last_event_id==ZA_PROTO_EVENT_CLEAR_TOTAL_DISTANCE && f.last_event_state==1);
+    feed(&f,5,total_idle,sizeof(total_idle),90);
+    assert(f.master_events==3 && f.last_event_id==ZA_PROTO_EVENT_CLEAR_TOTAL_DISTANCE && f.last_event_state==0);
+    assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK && s.valid==(utc | distance));
+    assert(s.value.total_distance==UINT32_MAX && s.age_ms[7]==30);
+    assert(za_proto_service_get_vehicle(&f.service,&vehicle)==ZA_PROTO_OK && vehicle.value.total_distance==42);
+    puts("PASS CMD05 UTC and total distance: validity, duplicate IDs, ages, clear events and CMD01 isolation");
 }
 
 int main(void)
