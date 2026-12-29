@@ -148,6 +148,18 @@ light_age_ms 支持项目自己的超时策略；未收到时为 UINT32_MAX，�
 这三个字段均为放大10倍的线上原始值，供界面使用时除以 `ZA_PROTO_SPEED_SCALE`（10）可保留一位小数。
 协议未指定速度单位及平均车速统计周期。
 
+**档位 KEY02** 的原始值在 `snapshot.value.gear` 中。D1、D2、L 现为 `0x04`、`0x05`、`0x24`。
+D、S、M、L 各支持 1～10 档。原先硬编码 `0x04` 表示 L 的项目需要改用 `ZA_PROTO_GEAR_L` 并重新编译。
+`za_proto_gear_name` 返回静态档位名，未定义的编码返回 `NULL`。发送端和接收端需要使用同一版编码。
+
+```c
+if (za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_GEAR))
+{
+    const char *name = za_proto_gear_name(snapshot.value.gear);
+    ui_set_gear(name ? name : "--");
+}
+```
+
 本次里程 KEY0B 和本次能耗 KEY0D 各自支持 4 字节 A 或 8 字节 A/B。总能耗 `total_energy`（KEY0C）和本次能耗 `trip_energy`、`trip_energy_b` 均按原始值除以 10 显示。
 当 `za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_TRIP_ENERGY)` 成立且 `snapshot.value.lengths[ZA_PROTO_V_TRIP_ENERGY - 1] == 8` 时，B 能耗有效。4 字节上报会清除旧的 B 值。未携带 KEY0D 的帧保留上次能耗。
 

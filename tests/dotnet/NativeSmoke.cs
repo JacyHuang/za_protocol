@@ -9,6 +9,8 @@ internal static class NativeSmoke
         try
         {
             Check(NativeCodec.AbiVersion == 2);
+            Check(NativeCodec.GearName(4) == "D1" && NativeCodec.GearName(0x24) == "L");
+            Check(NativeCodec.GearName(0x2e) == "L10" && NativeCodec.GearName(0x2f) == null);
             Check(NativeCodec.Crc(System.Text.Encoding.ASCII.GetBytes("123456789"),9) == 0x4b37);
             byte[] raw = NativeCodec.Encode(0x12,1,0,NativeCodec.Payload(new[] {new NativeItem(1,new byte[] {0x34,0x12})}));
             Check(BitConverter.ToString(raw) == "5A-4F-12-01-00-04-00-01-02-34-12-36-C0");

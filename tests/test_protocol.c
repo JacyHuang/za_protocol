@@ -40,6 +40,26 @@ static void test_crc_and_golden(void)
     CHECK(za_proto_tire_temperature_c(0) == -60 && za_proto_tire_temperature_c(255) == 195);
 }
 
+static void test_gear_names(void)
+{
+#define GEAR(g) {ZA_PROTO_GEAR_##g, #g}
+    static const struct { uint8_t code; const char *name; } gears[] = {
+        GEAR(P), GEAR(R), GEAR(N),
+        GEAR(D), GEAR(D1), GEAR(D2), GEAR(D3), GEAR(D4), GEAR(D5), GEAR(D6), GEAR(D7), GEAR(D8), GEAR(D9), GEAR(D10),
+        GEAR(S), GEAR(S1), GEAR(S2), GEAR(S3), GEAR(S4), GEAR(S5), GEAR(S6), GEAR(S7), GEAR(S8), GEAR(S9), GEAR(S10),
+        GEAR(M), GEAR(M1), GEAR(M2), GEAR(M3), GEAR(M4), GEAR(M5), GEAR(M6), GEAR(M7), GEAR(M8), GEAR(M9), GEAR(M10),
+        GEAR(L), GEAR(L1), GEAR(L2), GEAR(L3), GEAR(L4), GEAR(L5), GEAR(L6), GEAR(L7), GEAR(L8), GEAR(L9), GEAR(L10)
+    };
+#undef GEAR
+    unsigned i;
+    for (i = 0; i < sizeof(gears) / sizeof(gears[0]); ++i)
+    {
+        const char *name = za_proto_gear_name(gears[i].code);
+        CHECK(gears[i].code == i && name != NULL && strcmp(name, gears[i].name) == 0);
+    }
+    CHECK(i == 0x2f && za_proto_gear_name(0x2f) == NULL && za_proto_gear_name(0xff) == NULL);
+}
+
 static void test_all_vehicle_fields(void)
 {
     const uint8_t lengths[] = {2, 1, 2, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 2, 1, 4, 4, 2, 1, 1, 1, 2, 5, 5, 5, 3, 1, 3, 2, 4, 4, 7, 9, 1, 2, 4};
@@ -869,6 +889,7 @@ int main(void)
 {
     RUN(test_crc_and_golden);
     RUN(test_all_vehicle_fields);
+    RUN(test_gear_names);
     RUN(test_main_battery_and_fault_code);
     RUN(test_charging_and_sensor);
     RUN(test_master_and_day_night);

@@ -54,6 +54,7 @@ uint16_t ZA_PROTO_DOTNET_CALL za_proto_dotnet_crc(const uint8_t *data, uint32_t 
     return za_proto_crc16(data, length);
 }
 const char *ZA_PROTO_DOTNET_CALL za_proto_dotnet_result(int result) { return za_proto_result_string((za_proto_result_t)result); }
+const char *ZA_PROTO_DOTNET_CALL za_proto_dotnet_gear_name(uint8_t gear) { return za_proto_gear_name(gear); }
 int ZA_PROTO_DOTNET_CALL za_proto_dotnet_append(uint8_t *buffer, uint32_t capacity, uint32_t *used,
     uint8_t key, const uint8_t *value, uint32_t length)
 {

@@ -203,13 +203,53 @@ enum
 };
 enum
 {
-    ZA_PROTO_GEAR_P = 0,
-    ZA_PROTO_GEAR_R = 1,
-    ZA_PROTO_GEAR_N = 2,
-    ZA_PROTO_GEAR_D = 3,
-    ZA_PROTO_GEAR_L = 4,
-    ZA_PROTO_GEAR_D1 = 5,
-    ZA_PROTO_GEAR_D2 = 6
+    ZA_PROTO_GEAR_P = 0x00,
+    ZA_PROTO_GEAR_R = 0x01,
+    ZA_PROTO_GEAR_N = 0x02,
+    ZA_PROTO_GEAR_D = 0x03,
+    ZA_PROTO_GEAR_D1 = 0x04,
+    ZA_PROTO_GEAR_D2 = 0x05,
+    ZA_PROTO_GEAR_D3 = 0x06,
+    ZA_PROTO_GEAR_D4 = 0x07,
+    ZA_PROTO_GEAR_D5 = 0x08,
+    ZA_PROTO_GEAR_D6 = 0x09,
+    ZA_PROTO_GEAR_D7 = 0x0A,
+    ZA_PROTO_GEAR_D8 = 0x0B,
+    ZA_PROTO_GEAR_D9 = 0x0C,
+    ZA_PROTO_GEAR_D10 = 0x0D,
+    ZA_PROTO_GEAR_S = 0x0E,
+    ZA_PROTO_GEAR_S1 = 0x0F,
+    ZA_PROTO_GEAR_S2 = 0x10,
+    ZA_PROTO_GEAR_S3 = 0x11,
+    ZA_PROTO_GEAR_S4 = 0x12,
+    ZA_PROTO_GEAR_S5 = 0x13,
+    ZA_PROTO_GEAR_S6 = 0x14,
+    ZA_PROTO_GEAR_S7 = 0x15,
+    ZA_PROTO_GEAR_S8 = 0x16,
+    ZA_PROTO_GEAR_S9 = 0x17,
+    ZA_PROTO_GEAR_S10 = 0x18,
+    ZA_PROTO_GEAR_M = 0x19,
+    ZA_PROTO_GEAR_M1 = 0x1A,
+    ZA_PROTO_GEAR_M2 = 0x1B,
+    ZA_PROTO_GEAR_M3 = 0x1C,
+    ZA_PROTO_GEAR_M4 = 0x1D,
+    ZA_PROTO_GEAR_M5 = 0x1E,
+    ZA_PROTO_GEAR_M6 = 0x1F,
+    ZA_PROTO_GEAR_M7 = 0x20,
+    ZA_PROTO_GEAR_M8 = 0x21,
+    ZA_PROTO_GEAR_M9 = 0x22,
+    ZA_PROTO_GEAR_M10 = 0x23,
+    ZA_PROTO_GEAR_L = 0x24,
+    ZA_PROTO_GEAR_L1 = 0x25,
+    ZA_PROTO_GEAR_L2 = 0x26,
+    ZA_PROTO_GEAR_L3 = 0x27,
+    ZA_PROTO_GEAR_L4 = 0x28,
+    ZA_PROTO_GEAR_L5 = 0x29,
+    ZA_PROTO_GEAR_L6 = 0x2A,
+    ZA_PROTO_GEAR_L7 = 0x2B,
+    ZA_PROTO_GEAR_L8 = 0x2C,
+    ZA_PROTO_GEAR_L9 = 0x2D,
+    ZA_PROTO_GEAR_L10 = 0x2E
 };
 enum
 {
@@ -354,7 +394,7 @@ typedef struct
     uint16_t speed; /* KEY01，原始值为车速×10 */
     uint16_t lights;
     uint16_t cabin_temperature_raw;
-    uint8_t gear;
+    uint8_t gear; /* KEY02 原始值，含未定义编码 */
     uint8_t doors;
     uint8_t acc;
     uint8_t brake;
@@ -479,6 +519,8 @@ za_proto_result_t za_proto_master_event_decode(const za_proto_item_t *item, za_p
  * 仅04取最多4字节序号，其余字节为data；packet_index_length<4表示序号不完整，
  * 业务层应检查 content_valid；只验证字段，不驱动升级。其他KEY（含未知KEY）的data为全部收到的内容。 */
 za_proto_result_t za_proto_upgrade_decode(const za_proto_item_t *item, za_proto_upgrade_t *upgrade);
+/* KEY02 档位名为静态 ASCII 字符串，未定义的编码返回 NULL。 */
+const char *za_proto_gear_name(uint8_t gear);
 /* 四轮顺序为左前/右前/左后/右后；胎压以整数毫 bar 返回并四舍五入。 */
 uint16_t za_proto_tire_pressure_mbar(uint8_t raw);
 int16_t za_proto_tire_temperature_c(uint8_t raw);

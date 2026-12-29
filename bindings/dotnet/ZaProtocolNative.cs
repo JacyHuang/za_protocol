@@ -32,6 +32,7 @@ namespace ZA.Protocol.Native
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] internal static extern uint za_proto_dotnet_abi();
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] internal static extern ushort za_proto_dotnet_crc(byte[] data, uint length);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] internal static extern IntPtr za_proto_dotnet_result(int error);
+        [DllImport(Dll, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] internal static extern IntPtr za_proto_dotnet_gear_name(byte gear);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] internal static extern int za_proto_dotnet_append([In, Out] byte[] buffer, uint capacity, ref uint used, byte key, byte[] value, uint length);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] internal static extern int za_proto_dotnet_encode(byte id, byte command, byte encrypted, byte[] payload, uint length, [Out] byte[] output, uint capacity, out uint written);
         [DllImport(Dll, CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)] internal static extern int za_proto_dotnet_decode(byte[] raw, uint length, [Out] byte[] payload, uint capacity, out uint written, Decrypt decrypt, IntPtr user, int stripZeros);
@@ -72,6 +73,11 @@ namespace ZA.Protocol.Native
     }
     public static class NativeCodec
     {
+        // CMD01/KEY02. A reserved gear code has no display name.
+        public static string GearName(byte gear)
+        {
+            return Marshal.PtrToStringAnsi(NativeMethods.za_proto_dotnet_gear_name(gear));
+        }
         public static uint AbiVersion { get { return NativeMethods.za_proto_dotnet_abi(); } }
         public static ushort Crc(byte[] bytes, int count)
         {

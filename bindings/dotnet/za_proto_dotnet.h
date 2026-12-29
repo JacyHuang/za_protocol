@@ -19,6 +19,7 @@ typedef void (ZA_PROTO_DOTNET_CALL *za_proto_dotnet_error_fn)(void *, int);
 ZA_PROTO_DOTNET_API uint32_t ZA_PROTO_DOTNET_CALL za_proto_dotnet_abi(void);
 ZA_PROTO_DOTNET_API uint16_t ZA_PROTO_DOTNET_CALL za_proto_dotnet_crc(const uint8_t *, uint32_t);
 ZA_PROTO_DOTNET_API const char *ZA_PROTO_DOTNET_CALL za_proto_dotnet_result(int);
+ZA_PROTO_DOTNET_API const char *ZA_PROTO_DOTNET_CALL za_proto_dotnet_gear_name(uint8_t gear);
 ZA_PROTO_DOTNET_API int ZA_PROTO_DOTNET_CALL za_proto_dotnet_append(uint8_t *, uint32_t, uint32_t *, uint8_t, const uint8_t *, uint32_t);
 ZA_PROTO_DOTNET_API int ZA_PROTO_DOTNET_CALL za_proto_dotnet_encode(uint8_t, uint8_t, uint8_t, const uint8_t *, uint32_t, uint8_t *, uint32_t, uint32_t *);
 ZA_PROTO_DOTNET_API int ZA_PROTO_DOTNET_CALL za_proto_dotnet_decode(const uint8_t *, uint32_t, uint8_t *, uint32_t, uint32_t *, za_proto_dotnet_decrypt_fn, void *, int);

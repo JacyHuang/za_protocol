@@ -672,6 +672,18 @@ za_proto_result_t za_proto_upgrade_decode(const za_proto_item_t *item, za_proto_
     return ZA_PROTO_OK;
 }
 
+const char *za_proto_gear_name(uint8_t gear)
+{
+    static const char names[][4] = {
+        "P", "R", "N",
+        "D", "D1", "D2", "D3", "D4", "D5", "D6", "D7", "D8", "D9", "D10",
+        "S", "S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8", "S9", "S10",
+        "M", "M1", "M2", "M3", "M4", "M5", "M6", "M7", "M8", "M9", "M10",
+        "L", "L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8", "L9", "L10"
+    };
+    return gear < sizeof(names) / sizeof(names[0]) ? names[gear] : NULL;
+}
+
 uint16_t za_proto_tire_pressure_mbar(uint8_t raw)
 {
     return (uint16_t)(((uint32_t)raw * 1000u + 24u) / 49u);

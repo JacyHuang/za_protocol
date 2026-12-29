@@ -19,6 +19,8 @@ The WinForms project embeds both architectures and owns extraction/loading in
 its src/NativeRuntime.cs, outside the protocol component.
 
 NativeCodec builds TLVs, encodes/decodes full frames and iterates items via C.
+NativeCodec.GearName(code) reads the CMD01/KEY02 label from the C codec and
+returns null for undefined codes. Use the matching rebuilt native DLL.
 NativeStream uses za_proto_parser_t for segmentation, concatenation, noise/CRC/TLV
 rejection and explicit residual-frame expiry. One serialized owner per stream;
 dispose only after its users stop. The native memory is owned by SafeHandle.
