@@ -50,7 +50,8 @@ static void check_heartbeat(void)
     za_proto_service_t service;
     const uint64_t start = UINT64_C(4294967000);
     const uint8_t stopped[] = {1}, first[] = {0, 0, 0, 0}, second[] = {1, 0, 0, 0};
-    const uint8_t clear[] = {ZA_PROTO_EVENT_CLEAR_TRIP, 0, 1};
+    const uint8_t clear_states[] = {ZA_PROTO_CLEAR_TRIP_IDLE, ZA_PROTO_CLEAR_TRIP_A, ZA_PROTO_CLEAR_TRIP_B};
+    uint8_t state;
     const uint8_t clear_total[] = {4, 0, 1}, total_idle[] = {4, 0, 0};
     const uint8_t bluetooth[] = {2, 0, 1}, android_auto[] = {3, 0, 2}, hicar[] = {3, 0, 3};
     const uint8_t tire[] = {ZA_PROTO_VALUE_U16, ZA_PROTO_VALUE_TIRE_SIZE, 0, 185, 0};
@@ -83,9 +84,13 @@ static void check_heartbeat(void)
     assert(za_proto_heartbeat_poll(&heartbeat, &service, start + 2521) == 10 && f.writes == 3);
     check_master(&f, ZA_PROTO_M_HEARTBEAT, second, sizeof(second));
 
-    assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_CLEAR_TRIP, 1) == ZA_PROTO_OK);
-    check_master(&f, ZA_PROTO_M_EVENT, clear, sizeof(clear));
-    assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_CLEAR_TRIP, 2) == ZA_PROTO_ERR_ARGUMENT);
+    for (state = 0; state <= 2; ++state)
+    {
+        const uint8_t clear[] = {1, 0, state};
+        assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_CLEAR_TRIP, clear_states[state]) == ZA_PROTO_OK);
+        check_master(&f, ZA_PROTO_M_EVENT, clear, sizeof(clear));
+    }
+    assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_CLEAR_TRIP, 3) == ZA_PROTO_ERR_ARGUMENT);
     assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_CLEAR_TOTAL_DISTANCE, 1) == ZA_PROTO_OK);
     check_master(&f, ZA_PROTO_M_EVENT, clear_total, sizeof(clear_total));
     assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_CLEAR_TOTAL_DISTANCE, 0) == ZA_PROTO_OK);

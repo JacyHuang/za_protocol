@@ -544,6 +544,9 @@ static void master_extensions(void)
         5,5,4,1,0,185,0,5,5,4,2,0,125,0,6,3,1,0,0};
     static const uint8_t wrong_type[]={5,5,3,1,0,185,0};
     static const uint8_t wrong_event[]={6,5,1,0,1,0,0};
+    static const uint8_t trip_ab[]={0x0b,8,12,0,0,0,34,0,0,0};
+    static const uint8_t clear_b[]={6,3,1,0,2};
+    za_proto_vehicle_snapshot_t vehicle;
     static const uint8_t bluetooth[]={6,3,2,0,1};
     static const uint8_t projection[]={6,3,3,0,3};
     init(&f,0); feed(&f,5,payload,sizeof(payload),20);
@@ -551,17 +554,22 @@ static void master_extensions(void)
     assert(f.master_events==2 && s.value.function_switches[7]==128 && s.value.reduction_ratio_tenths==125);
     feed(&f,5,payload,sizeof(payload),25);
     assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK && !s.changed && f.master_events==4);
+    feed(&f,1,trip_ab,sizeof(trip_ab),26);
+    feed(&f,5,clear_b,sizeof(clear_b),27);
+    assert(f.master_events==5 && f.last_event_id==ZA_PROTO_EVENT_CLEAR_TRIP && f.last_event_state==ZA_PROTO_CLEAR_TRIP_B);
+    assert(za_proto_service_get_vehicle(&f.service,&vehicle)==ZA_PROTO_OK);
+    assert(vehicle.value.trip_distance==12 && vehicle.value.trip_distance_b==34);
     feed(&f,5,wrong_type,sizeof(wrong_type),30);
     assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK && !(s.valid & 0x10) &&
         (s.valid & 0x28)==0x28 && s.changed==0x10 && s.age_ms[4]==0 && s.age_ms[5]==5);
     feed(&f,5,wrong_event,sizeof(wrong_event),35);
-    assert(f.master_events==4 && f.last_event_id==ZA_PROTO_EVENT_CLEAR_TRIP && f.last_event_state==0);
+    assert(f.master_events==5 && f.last_event_id==ZA_PROTO_EVENT_CLEAR_TRIP && f.last_event_state==ZA_PROTO_CLEAR_TRIP_B);
     feed(&f,5,bluetooth,sizeof(bluetooth),36);
-    assert(f.master_events==5 && f.last_event_id==ZA_PROTO_EVENT_BLUETOOTH_CONNECTION && f.last_event_state==1);
+    assert(f.master_events==6 && f.last_event_id==ZA_PROTO_EVENT_BLUETOOTH_CONNECTION && f.last_event_state==1);
     feed(&f,5,projection,sizeof(projection),37);
-    assert(f.master_events==6 && f.last_event_id==ZA_PROTO_EVENT_PROJECTION_CONNECTION &&
+    assert(f.master_events==7 && f.last_event_id==ZA_PROTO_EVENT_PROJECTION_CONNECTION &&
         f.last_event_state==ZA_PROTO_PROJECTION_HICAR);
-    puts("PASS CMD05 switches, typed values, event ordering/no state dedup and invalid widths");
+    puts("PASS CMD05 switches, typed values, trip clear, event ordering and invalid widths");
 }
 
 static void master_time_and_distance(void)

@@ -7,6 +7,7 @@
   the new constants. Use `za_proto_gear_name` or `NativeCodec.GearName` for labels.
 - Identify the yellow master warning in CMD01/KEY19 at B1.bit5. All of
   CMD01/KEY18 byte B4 is reserved.
+- Distinguish clearing trip A and trip B in CMD05/KEY06 event 0001.
 - Accept four-byte A and eight-byte A/B trip energy reports in CMD01/KEY0D.
   Both values use tenths. A four-byte report clears the prior B value.
   Rebuild C consumers with the new `za_proto_vehicle_t.trip_energy_b` member.

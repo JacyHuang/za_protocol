@@ -164,6 +164,12 @@ enum
 };
 enum
 {
+    ZA_PROTO_CLEAR_TRIP_IDLE = 0,
+    ZA_PROTO_CLEAR_TRIP_A = 1,
+    ZA_PROTO_CLEAR_TRIP_B = 2
+};
+enum
+{
     ZA_PROTO_PROJECTION_DISCONNECTED = 0,
     ZA_PROTO_PROJECTION_CARPLAY = 1,
     ZA_PROTO_PROJECTION_ANDROID_AUTO = 2,
@@ -490,7 +496,8 @@ typedef struct
 typedef struct
 {
     uint16_t id;
-    uint8_t state, content_valid; /* 默认 0 空闲、1 活动，互联状态见 ZA_PROTO_PROJECTION_* */
+    uint8_t state; /* 按 id 解释，见 ZA_PROTO_CLEAR_TRIP_*、ZA_PROTO_PROJECTION_* */
+    uint8_t content_valid; /* 仅表示 KEY06 长度为 3，未定义的状态原样保留 */
     za_proto_item_t raw;
 } za_proto_master_event_t;
 typedef struct

@@ -61,9 +61,15 @@ za_proto_result_t za_proto_master_send_started(za_proto_service_t *service)
 za_proto_result_t za_proto_master_send_event(za_proto_service_t *service, uint16_t id, uint8_t state)
 {
     uint8_t data[3];
+    uint8_t max_state = 1;
 
-    if (state > (id == ZA_PROTO_EVENT_PROJECTION_CONNECTION ? ZA_PROTO_PROJECTION_HICAR : 1u))
-        return ZA_PROTO_ERR_ARGUMENT;
+    switch (id)
+    {
+        case ZA_PROTO_EVENT_CLEAR_TRIP: max_state = ZA_PROTO_CLEAR_TRIP_B; break;
+        case ZA_PROTO_EVENT_PROJECTION_CONNECTION: max_state = ZA_PROTO_PROJECTION_HICAR; break;
+        default: break;
+    }
+    if (state > max_state) { return ZA_PROTO_ERR_ARGUMENT; }
     za_proto_write_u16le(data, id);
     data[2] = state;
     return send_item(service, ZA_PROTO_M_EVENT, data, sizeof(data));
