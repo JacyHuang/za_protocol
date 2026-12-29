@@ -152,11 +152,18 @@ light_age_ms 支持项目自己的超时策略；未收到时为 UINT32_MAX，�
 D、S、M、L 各支持 1～10 档。原先硬编码 `0x04` 表示 L 的项目需要改用 `ZA_PROTO_GEAR_L` 并重新编译。
 `za_proto_gear_name` 返回静态档位名，未定义的编码返回 `NULL`。发送端和接收端需要使用同一版编码。
 
+**综合警告灯（黄色）** 位于警告提示 KEY19 的 B1.bit5。故障报警 KEY18 的 B4 全部保留。以下示例只在对应字段有效时更新 UI。
+
 ```c
 if (za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_GEAR))
 {
     const char *name = za_proto_gear_name(snapshot.value.gear);
     ui_set_gear(name ? name : "--");
+}
+if (za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_WARNINGS))
+{
+    const uint8_t flags = snapshot.value.warnings[ZA_PROTO_WARNING_YELLOW_BYTE];
+    ui_set_yellow_warning((flags & ZA_PROTO_WARNING_YELLOW_MASK) != 0);
 }
 ```
 

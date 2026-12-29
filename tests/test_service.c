@@ -270,6 +270,31 @@ static void trip_and_energy(void)
     puts("PASS A/B trip updates, fixed two-byte level 0..1000, range and dynamic energy");
 }
 
+static void gears_and_yellow_warning(void)
+{
+    fixture_t f;
+    za_proto_vehicle_snapshot_t s;
+    const uint8_t active[] = {2,1,0x24, 0x18,5,0,0,0,0x80,0, 0x19,5,0,0x30,0,0,0};
+    const uint8_t clear[] = {0x19,5,0,0x10,0,0,0};
+    const uint8_t unknown[] = {2,1,0xff};
+    const uint64_t warning_bit = ZA_PROTO_V_PRESENT(ZA_PROTO_V_WARNINGS);
+    init(&f,0);
+    feed(&f,1,active,sizeof(active),10);
+    assert(za_proto_service_get_vehicle(&f.service,&s)==ZA_PROTO_OK);
+    assert(s.valid==(ZA_PROTO_V_PRESENT(ZA_PROTO_V_GEAR) | ZA_PROTO_V_PRESENT(ZA_PROTO_V_FAULTS) | warning_bit));
+    assert(s.value.gear==ZA_PROTO_GEAR_L && s.value.faults[3]==0x80 && !s.value.faults[4]);
+    assert(s.value.warnings[ZA_PROTO_WARNING_YELLOW_BYTE] & ZA_PROTO_WARNING_YELLOW_MASK);
+    feed(&f,1,clear,sizeof(clear),20);
+    assert(za_proto_service_get_vehicle(&f.service,&s)==ZA_PROTO_OK);
+    assert(s.changed==warning_bit && s.value.gear==ZA_PROTO_GEAR_L && s.value.faults[3]==0x80);
+    assert(!(s.value.warnings[ZA_PROTO_WARNING_YELLOW_BYTE] & ZA_PROTO_WARNING_YELLOW_MASK));
+    assert(s.value.warnings[1]==0x10);
+    feed(&f,1,unknown,sizeof(unknown),30);
+    assert(za_proto_service_get_vehicle(&f.service,&s)==ZA_PROTO_OK);
+    assert(s.value.gear==0xff && za_proto_gear_name(s.value.gear)==NULL);
+    puts("PASS gear codes and independent KEY19 B1.bit5 yellow warning");
+}
+
 static void trip_energy_ab(void)
 {
     fixture_t f;
@@ -587,6 +612,7 @@ static void master_time_and_distance(void)
 int main(void)
 {
     master_time_and_distance();
+    gears_and_yellow_warning();
     states(); charging_and_sensor(); trip_and_energy(); trip_energy_ab(); average_speed(); master_and_day_night(); master_extensions(); sub_mcu_versions(); events(); transmission(); timeout_and_metadata();
     puts("All service contract tests passed.");
     return 0;

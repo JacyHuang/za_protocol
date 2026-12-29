@@ -5,6 +5,8 @@
 - Update CMD01/KEY02 gear codes. D1 now uses 0x04, D2 uses 0x05 and L uses
   0x24. D, S, M and L each have ten numbered gears. Rebuild consumers with
   the new constants. Use `za_proto_gear_name` or `NativeCodec.GearName` for labels.
+- Identify the yellow master warning in CMD01/KEY19 at B1.bit5. All of
+  CMD01/KEY18 byte B4 is reserved.
 - Accept four-byte A and eight-byte A/B trip energy reports in CMD01/KEY0D.
   Both values use tenths. A four-byte report clears the prior B value.
   Rebuild C consumers with the new `za_proto_vehicle_t.trip_energy_b` member.
