@@ -63,6 +63,12 @@ static void merge_vehicle(za_proto_service_t *s, const za_proto_frame_t *frame)
             if (s->vehicle.trip_distance_b != delta.trip_distance_b) { s->changed |= bit; }
             s->vehicle.trip_distance_b = delta.trip_distance_b;
         }
+        else if (key == ZA_PROTO_V_TRIP_ENERGY)
+        {
+            valid = valid || delta.lengths[i] == 8u;
+            if (s->vehicle.trip_energy_b != delta.trip_energy_b) { s->changed |= bit; }
+            s->vehicle.trip_energy_b = delta.trip_energy_b;
+        }
         else if (key == ZA_PROTO_V_LEVEL)
         {
             valid = valid && delta.level <= ZA_PROTO_LEVEL_MAX;

@@ -526,6 +526,10 @@ static void test_received_key_lengths(void)
                     {
                         CHECK(v.trip_distance_b == (length == 8 ? UINT32_C(0xa5a5a5a5) : 0));
                     }
+                    if (key == ZA_PROTO_V_TRIP_ENERGY)
+                    {
+                        CHECK(v.trip_energy_b == (length == 8 ? UINT32_C(0xa5a5a5a5) : 0));
+                    }
                     if (key == ZA_PROTO_V_LEVEL)
                     {
                         CHECK(v.level == (length == 2 ? 0xa5a5 : 0));

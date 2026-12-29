@@ -302,6 +302,7 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *f, za_proto_ve
                 break;
             case ZA_PROTO_V_TRIP_ENERGY:
                 v.trip_energy = read_item_number(&item, sizeof(v.trip_energy));
+                v.trip_energy_b = item.length == 8u ? za_proto_read_u32le(item.value + 4) : 0;
                 break;
             case ZA_PROTO_V_RANGE:
                 v.range = read_item_number(&item, sizeof(v.range));

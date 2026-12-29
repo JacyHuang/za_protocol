@@ -365,7 +365,7 @@ typedef struct
     uint32_t trip_distance; /* KEY0B，本次里程 A ×10 */
     uint32_t trip_distance_b; /* 本次里程 B ×10，仅 lengths[ZA_PROTO_V_TRIP_DISTANCE-1] 为 8 时有效 */
     uint32_t total_energy; /* KEY0C，原始值放大10倍 */
-    uint32_t trip_energy; /* KEY0D，原始值放大10倍 */
+    uint32_t trip_energy; /* KEY0D，本次能耗 A ×10 */
     uint32_t range; /* KEY0E，预估可行驶里程 ×10 */
     uint16_t level; /* KEY0F，固定 2 字节小端，原始值 0..1000 */
     uint8_t drive_mode;
@@ -393,6 +393,7 @@ typedef struct
     uint16_t average_speed_raw; /* KEY24，原始值为平均车速×10，单位及统计周期未定义 */
     uint32_t dynamic_energy; /* KEY25，动态能耗（油耗）×10 */
     uint8_t lengths[ZA_PROTO_VEHICLE_KEY_COUNT];
+    uint32_t trip_energy_b; /* KEY0D，本次能耗 B ×10，仅 lengths[ZA_PROTO_V_TRIP_ENERGY-1] 为 8 时有效 */
 } za_proto_vehicle_t;
 /* CANBox present: bit0 厂商，bit1 车型，bit2 版本，bit3 固件名/匹配式。 */
 typedef struct

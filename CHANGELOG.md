@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- Accept four-byte A and eight-byte A/B trip energy reports in CMD01/KEY0D.
+  Both values use tenths. A four-byte report clears the prior B value.
+  Rebuild C consumers with the new `za_proto_vehicle_t.trip_energy_b` member.
+
 ## 0.18.0 - 2026-12-21
 
 - Add `ZA_PROTO_EVENT_CLEAR_TOTAL_DISTANCE` (CMD05/KEY06, ID 0004).

@@ -270,6 +270,40 @@ static void trip_and_energy(void)
     puts("PASS A/B trip updates, fixed two-byte level 0..1000, range and dynamic energy");
 }
 
+static void trip_energy_ab(void)
+{
+    fixture_t f;
+    za_proto_vehicle_snapshot_t s;
+    const uint64_t bit = ZA_PROTO_V_PRESENT(ZA_PROTO_V_TRIP_ENERGY);
+    const uint8_t both[] = {0x0d,8,88,0,0,0,0x34,0x12,0,0};
+    const uint8_t zero_b[] = {0x0d,8,88,0,0,0,0,0,0,0};
+    const uint8_t only_a[] = {0x0d,4,88,0,0,0};
+    const uint8_t other[] = {0x0c,4,67,0,0,0, 0x0b,4,123,0,0,0, 0x25,4,99,0,0,0};
+    const uint8_t invalid[] = {0x0d,5,88,0,0,0,1};
+    init(&f,0);
+    feed(&f,1,both,sizeof(both),10);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK);
+    assert(s.valid == bit && s.changed == bit && s.value.lengths[ZA_PROTO_V_TRIP_ENERGY-1] == 8);
+    assert(s.value.trip_energy == 88 && s.value.trip_energy_b == 0x1234);
+    feed(&f,1,other,sizeof(other),20);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK);
+    assert(!(s.updated & bit) && s.value.trip_energy_b == 0x1234);
+    feed(&f,1,zero_b,sizeof(zero_b),30);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK);
+    assert(s.changed == bit && s.value.trip_energy_b == 0 && (s.valid & bit));
+    feed(&f,1,zero_b,sizeof(zero_b),40);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK && !s.changed);
+    feed(&f,1,both,sizeof(both),50);
+    feed(&f,1,only_a,sizeof(only_a),60);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK);
+    assert((s.valid & bit) && s.changed == bit && s.value.lengths[ZA_PROTO_V_TRIP_ENERGY-1] == 4);
+    assert(s.value.trip_energy == 88 && s.value.trip_energy_b == 0);
+    feed(&f,1,invalid,sizeof(invalid),70);
+    assert(za_proto_service_get_vehicle(&f.service,&s) == ZA_PROTO_OK && !(s.valid & bit));
+    assert(s.value.total_energy == 67 && s.value.dynamic_energy == 99 && s.value.trip_distance == 123);
+    puts("PASS independent trip energy A/B, changes, A-only fallback and invalid length");
+}
+
 static void average_speed(void)
 {
     fixture_t f;
@@ -553,7 +587,7 @@ static void master_time_and_distance(void)
 int main(void)
 {
     master_time_and_distance();
-    states(); charging_and_sensor(); trip_and_energy(); average_speed(); master_and_day_night(); master_extensions(); sub_mcu_versions(); events(); transmission(); timeout_and_metadata();
+    states(); charging_and_sensor(); trip_and_energy(); trip_energy_ab(); average_speed(); master_and_day_night(); master_extensions(); sub_mcu_versions(); events(); transmission(); timeout_and_metadata();
     puts("All service contract tests passed.");
     return 0;
 }
