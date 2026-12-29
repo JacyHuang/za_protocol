@@ -283,6 +283,7 @@ KEY06 固定 3 字节，由小端 uint16 事件 ID 和 1 字节状态组成。
 | `ZA_PROTO_EVENT_BLUETOOTH_CONNECTION` | 0002 | 0 空闲，1 活动 |
 | `ZA_PROTO_EVENT_PROJECTION_CONNECTION` | 0003 | 0 未连接，1 CarPlay，2 Android Auto，3 HiCar |
 | `ZA_PROTO_EVENT_CLEAR_TOTAL_DISTANCE` | 0004 | 0 空闲，1 活动 |
+| `ZA_PROTO_EVENT_TRIP_DISPLAY` | 0005 | 0 默认状态，1 里程 A，2 里程 B |
 
 主机使用 `za_proto_master_app.h` 发送互联状态通知，例如 Android Auto 已连接。
 
@@ -295,7 +296,9 @@ za_proto_result_t result = za_proto_master_send_event(
 接收方同时检查 `event->id` 和 `event->state`。仅对已定义的状态执行相应动作。
 
 - 清空本次里程使用 `ZA_PROTO_EVENT_CLEAR_TRIP`，状态为 `ZA_PROTO_CLEAR_TRIP_A` 或 `ZA_PROTO_CLEAR_TRIP_B`。状态 `ZA_PROTO_CLEAR_TRIP_IDLE` 不触发清零。
+- 里程显示使用 `ZA_PROTO_EVENT_TRIP_DISPLAY`，状态为 `ZA_PROTO_TRIP_DISPLAY_DEFAULT`、`ZA_PROTO_TRIP_DISPLAY_A` 或 `ZA_PROTO_TRIP_DISPLAY_B`。默认显示内容由接入项目决定。
 
+例如，主机调用 `za_proto_master_send_event(&service, ZA_PROTO_EVENT_TRIP_DISPLAY, ZA_PROTO_TRIP_DISPLAY_B)` 通知显示里程 B。
 主机调用 `za_proto_master_send_event(&service, ZA_PROTO_EVENT_CLEAR_TOTAL_DISTANCE, 1)` 可发送清空总里程通知。
 KEY06 事件不会改写 KEY05 的总里程参数或 CMD01 的车辆里程快照。
 事件不作为可覆盖状态缓存，无协议事件序号可供去重；相同通知再次收到仍回调。
