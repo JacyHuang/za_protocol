@@ -68,6 +68,12 @@ za_proto_result_t za_proto_master_send_event(za_proto_service_t *service, uint16
         case ZA_PROTO_EVENT_CLEAR_TRIP: max_state = ZA_PROTO_CLEAR_TRIP_B; break;
         case ZA_PROTO_EVENT_PROJECTION_CONNECTION: max_state = ZA_PROTO_PROJECTION_HICAR; break;
         case ZA_PROTO_EVENT_TRIP_DISPLAY: max_state = ZA_PROTO_TRIP_DISPLAY_B; break;
+        case ZA_PROTO_EVENT_RESET_REASON:
+            if (state != ZA_PROTO_RESET_SOFTWARE && state != ZA_PROTO_RESET_UPGRADE &&
+                state != ZA_PROTO_RESET_FORCED && state != ZA_PROTO_RESET_UNKNOWN)
+                { return ZA_PROTO_ERR_ARGUMENT; }
+            max_state = ZA_PROTO_RESET_UNKNOWN;
+            break;
         default: break;
     }
     if (state > max_state) { return ZA_PROTO_ERR_ARGUMENT; }

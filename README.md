@@ -295,6 +295,7 @@ KEY06 固定 3 字节，由小端 uint16 事件 ID 和 1 字节状态组成。
 | `ZA_PROTO_EVENT_PROJECTION_CONNECTION` | 0003 | 0 未连接，1 CarPlay，2 Android Auto，3 HiCar |
 | `ZA_PROTO_EVENT_CLEAR_TOTAL_DISTANCE` | 0004 | 0 空闲，1 活动 |
 | `ZA_PROTO_EVENT_TRIP_DISPLAY` | 0005 | 0 默认状态，1 里程 A，2 里程 B |
+| `ZA_PROTO_EVENT_RESET_REASON` | 0006 | 0x01 软件复位，0x02 升级复位，0x03 强制复位，0xFF 未知原因 |
 
 主机使用 `za_proto_master_app.h` 发送互联状态通知，例如 Android Auto 已连接。
 
@@ -308,6 +309,7 @@ za_proto_result_t result = za_proto_master_send_event(
 
 - 清空本次里程使用 `ZA_PROTO_EVENT_CLEAR_TRIP`，状态为 `ZA_PROTO_CLEAR_TRIP_A` 或 `ZA_PROTO_CLEAR_TRIP_B`。状态 `ZA_PROTO_CLEAR_TRIP_IDLE` 不触发清零。
 - 里程显示使用 `ZA_PROTO_EVENT_TRIP_DISPLAY`，状态为 `ZA_PROTO_TRIP_DISPLAY_DEFAULT`、`ZA_PROTO_TRIP_DISPLAY_A` 或 `ZA_PROTO_TRIP_DISPLAY_B`。默认显示内容由接入项目决定。
+- 复位原因使用 `ZA_PROTO_EVENT_RESET_REASON`，状态依次为 `ZA_PROTO_RESET_SOFTWARE`、`ZA_PROTO_RESET_UPGRADE`、`ZA_PROTO_RESET_FORCED` 和 `ZA_PROTO_RESET_UNKNOWN`。发送接口校验这四种状态。接收回调保留其他状态的原始值。库不执行复位或电源操作。
 
 例如，主机调用 `za_proto_master_send_event(&service, ZA_PROTO_EVENT_TRIP_DISPLAY, ZA_PROTO_TRIP_DISPLAY_B)` 通知显示里程 B。
 主机调用 `za_proto_master_send_event(&service, ZA_PROTO_EVENT_CLEAR_TOTAL_DISTANCE, 1)` 可发送清空总里程通知。

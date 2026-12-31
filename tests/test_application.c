@@ -59,6 +59,7 @@ static void check_heartbeat(void)
     const uint8_t utc[] = {6,3,0,0x78,0x56,0x34,0x12};
     const uint8_t distance[] = {6,4,0,0xff,0xff,0xff,0xff};
     const uint8_t maintenance[] = {6,5,0,0x88,0x13,0,0};
+    const uint8_t reasons[] = {ZA_PROTO_RESET_SOFTWARE, ZA_PROTO_RESET_UPGRADE, ZA_PROTO_RESET_FORCED, ZA_PROTO_RESET_UNKNOWN};
     const za_proto_service_config_t config = {
         .rx_buffer = rx, .rx_capacity = sizeof(rx),
         .tx_buffer = tx, .tx_capacity = sizeof(tx),
@@ -124,6 +125,19 @@ static void check_heartbeat(void)
     item = za_proto_master_u32_item(value, ZA_PROTO_VALUE_TIRE_MAINTENANCE, 5000);
     assert(za_proto_service_send_items(&service, ZA_PROTO_CMD_MASTER, &item, 1) == ZA_PROTO_OK);
     check_master(&f, ZA_PROTO_M_VALUE, maintenance, sizeof(maintenance));
+    for (state = 0; state < sizeof(reasons); ++state)
+    {
+        const uint8_t reset[] = {6, 0, reasons[state]};
+        assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_RESET_REASON, reasons[state]) == ZA_PROTO_OK);
+        check_master(&f, ZA_PROTO_M_EVENT, reset, sizeof(reset));
+    }
+    {
+        unsigned writes = f.writes;
+        assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_RESET_REASON, 0) == ZA_PROTO_ERR_ARGUMENT);
+        assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_RESET_REASON, 4) == ZA_PROTO_ERR_ARGUMENT);
+        assert(za_proto_master_send_event(&service, ZA_PROTO_EVENT_RESET_REASON, 0xfe) == ZA_PROTO_ERR_ARGUMENT);
+        assert(f.writes == writes);
+    }
 }
 
 static int read_image(void *user, uint32_t offset, uint8_t *data, size_t length)

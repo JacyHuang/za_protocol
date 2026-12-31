@@ -169,7 +169,15 @@ enum
     ZA_PROTO_EVENT_BLUETOOTH_CONNECTION = 2,
     ZA_PROTO_EVENT_PROJECTION_CONNECTION = 3,
     ZA_PROTO_EVENT_CLEAR_TOTAL_DISTANCE = 4,
-    ZA_PROTO_EVENT_TRIP_DISPLAY = 5
+    ZA_PROTO_EVENT_TRIP_DISPLAY = 5,
+    ZA_PROTO_EVENT_RESET_REASON = 6
+};
+enum
+{
+    ZA_PROTO_RESET_SOFTWARE = 0x01,
+    ZA_PROTO_RESET_UPGRADE = 0x02,
+    ZA_PROTO_RESET_FORCED = 0x03,
+    ZA_PROTO_RESET_UNKNOWN = 0xff
 };
 enum
 {
@@ -524,7 +532,7 @@ typedef struct
 typedef struct
 {
     uint16_t id;
-    uint8_t state; /* 按 id 解释，见 ZA_PROTO_CLEAR_TRIP_*、ZA_PROTO_PROJECTION_*、ZA_PROTO_TRIP_DISPLAY_* */
+    uint8_t state; /* 按 id 解释，见 ZA_PROTO_CLEAR_TRIP_*、ZA_PROTO_PROJECTION_*、ZA_PROTO_TRIP_DISPLAY_*、ZA_PROTO_RESET_* */
     uint8_t content_valid; /* 仅表示 KEY06 长度为 3，未定义的状态原样保留 */
     za_proto_item_t raw;
 } za_proto_master_event_t;
