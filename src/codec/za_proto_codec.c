@@ -390,6 +390,18 @@ za_proto_result_t za_proto_vehicle_decode(const za_proto_frame_t *f, za_proto_ve
             case ZA_PROTO_V_DYNAMIC_ENERGY:
                 v.dynamic_energy = read_item_number(&item, sizeof(v.dynamic_energy));
                 break;
+            case ZA_PROTO_V_TIRE_MAINTENANCE:
+                v.tire_maintenance_km = read_item_number(&item, sizeof(v.tire_maintenance_km));
+                break;
+            case ZA_PROTO_V_OIL_MAINTENANCE:
+                v.oil_maintenance_km = read_item_number(&item, sizeof(v.oil_maintenance_km));
+                break;
+            case ZA_PROTO_V_OIL_FILTER_MAINTENANCE:
+                v.oil_filter_maintenance_km = read_item_number(&item, sizeof(v.oil_filter_maintenance_km));
+                break;
+            case ZA_PROTO_V_CABIN_FILTER_MAINTENANCE:
+                v.cabin_filter_maintenance_km = read_item_number(&item, sizeof(v.cabin_filter_maintenance_km));
+                break;
             case ZA_PROTO_V_CHARGING:
             {
                 uint8_t bytes[9];
@@ -438,11 +450,11 @@ za_proto_result_t za_proto_master_decode(const za_proto_frame_t *f, za_proto_mas
         {
             za_proto_master_value_t v;
             if (za_proto_master_value_decode(&item, &v) == ZA_PROTO_OK &&
-                v.id >= ZA_PROTO_VALUE_TIRE_SIZE && v.id <= ZA_PROTO_VALUE_TOTAL_DISTANCE)
+                v.id >= ZA_PROTO_VALUE_TIRE_SIZE && v.id <= ZA_PROTO_VALUE_CABIN_FILTER_MAINTENANCE)
             {
                 unsigned index = 4u + (v.id - 1u);
                 za_proto_item_t data = {0, v.data_length, v.data};
-                value.present |= (uint8_t)(1u << index);
+                value.present |= (uint16_t)(1u << index);
                 value.lengths[index] = item.length;
                 value.value_types[v.id - 1u] = v.type;
                 switch (v.id)
@@ -459,12 +471,24 @@ za_proto_result_t za_proto_master_decode(const za_proto_frame_t *f, za_proto_mas
                     case ZA_PROTO_VALUE_TOTAL_DISTANCE:
                         value.total_distance = read_item_number(&data, 4);
                         break;
+                    case ZA_PROTO_VALUE_TIRE_MAINTENANCE:
+                        value.tire_maintenance_km = read_item_number(&data, 4);
+                        break;
+                    case ZA_PROTO_VALUE_OIL_MAINTENANCE:
+                        value.oil_maintenance_km = read_item_number(&data, 4);
+                        break;
+                    case ZA_PROTO_VALUE_OIL_FILTER_MAINTENANCE:
+                        value.oil_filter_maintenance_km = read_item_number(&data, 4);
+                        break;
+                    case ZA_PROTO_VALUE_CABIN_FILTER_MAINTENANCE:
+                        value.cabin_filter_maintenance_km = read_item_number(&data, 4);
+                        break;
                 }
             }
         }
         else if (item.key >= 1u && item.key <= 4u)
         {
-            value.present |= (uint8_t)(1u << (item.key - 1u));
+            value.present |= (uint16_t)(1u << (item.key - 1u));
             value.lengths[item.key - 1u] = item.length;
             if (item.key == ZA_PROTO_M_HEARTBEAT)
             {
@@ -502,7 +526,7 @@ za_proto_result_t za_proto_master_value_decode(const za_proto_item_t *item, za_p
         {
             v.content_valid = v.content_valid && v.type == ZA_PROTO_VALUE_U16;
         }
-        else if (v.id == ZA_PROTO_VALUE_UTC_TIME || v.id == ZA_PROTO_VALUE_TOTAL_DISTANCE)
+        else if (v.id >= ZA_PROTO_VALUE_UTC_TIME && v.id <= ZA_PROTO_VALUE_CABIN_FILTER_MAINTENANCE)
         {
             v.content_valid = v.content_valid && v.type == ZA_PROTO_VALUE_U32;
         }

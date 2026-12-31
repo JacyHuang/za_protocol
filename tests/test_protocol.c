@@ -62,7 +62,7 @@ static void test_gear_names(void)
 
 static void test_all_vehicle_fields(void)
 {
-    const uint8_t lengths[] = {2, 1, 2, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 2, 1, 4, 4, 2, 1, 1, 1, 2, 5, 5, 5, 3, 1, 3, 2, 4, 4, 7, 9, 1, 2, 4};
+    const uint8_t lengths[] = {2, 1, 2, 1, 1, 1, 1, 1, 4, 4, 4, 4, 4, 4, 2, 1, 4, 4, 2, 1, 1, 1, 2, 5, 5, 5, 3, 1, 3, 2, 4, 4, 7, 9, 1, 2, 4, 4, 4, 4, 4};
     uint8_t payload[256];
     uint8_t out[300];
     uint8_t value[9];
@@ -84,7 +84,7 @@ static void test_all_vehicle_fields(void)
     }
     CHECK(za_proto_frame_encode(255, 1, 0, payload, used, out, sizeof(out), &n) == ZA_PROTO_OK);
     CHECK(za_proto_frame_decode(out, n, NULL, &f) == ZA_PROTO_OK && za_proto_vehicle_decode(&f, &v) == ZA_PROTO_OK);
-    CHECK(n == 190 && v.present == UINT64_C(0x1fffffffff) && v.speed == 0x0101 && v.gear == 2 && v.lights == 0x0303);
+    CHECK(n == 214 && v.present == UINT64_C(0x1ffffffffff) && v.speed == 0x0101 && v.gear == 2 && v.lights == 0x0303);
     CHECK(v.doors == 4 && v.acc == 5 && v.brake == 6 && v.seatbelt == 7 && v.hold == 8);
     CHECK(v.timestamp == 0x09090909u && v.total_distance == 0x0a0a0a0au &&
           v.trip_distance == 0x0b0b0b0bu);
@@ -104,6 +104,10 @@ static void test_all_vehicle_fields(void)
     CHECK(v.fault_level == 0x21 && v.fault_type == 0x2121 && v.fault_code == INT32_C(0x21212121) && v.lengths[32] == 7);
     CHECK(v.average_speed_raw == 0x2424 && v.lengths[ZA_PROTO_V_AVERAGE_SPEED - 1] == 2);
     CHECK(v.dynamic_energy == UINT32_C(0x25252525) && v.lengths[ZA_PROTO_V_DYNAMIC_ENERGY - 1] == 4);
+    CHECK(v.tire_maintenance_km == UINT32_C(0x26262626) && v.lengths[ZA_PROTO_V_TIRE_MAINTENANCE - 1] == 4);
+    CHECK(v.oil_maintenance_km == UINT32_C(0x27272727) && v.lengths[ZA_PROTO_V_OIL_MAINTENANCE - 1] == 4);
+    CHECK(v.oil_filter_maintenance_km == UINT32_C(0x28282828) && v.lengths[ZA_PROTO_V_OIL_FILTER_MAINTENANCE - 1] == 4);
+    CHECK(v.cabin_filter_maintenance_km == UINT32_C(0x29292929) && v.lengths[ZA_PROTO_V_CABIN_FILTER_MAINTENANCE - 1] == 4);
     CHECK(v.charging.state == 34 && v.charging.voltage_mv == UINT32_C(0x22222222) &&
           v.charging.current_ma == UINT32_C(0x22222222) && v.lengths[33] == 9);
     CHECK(v.day_night == 35 && v.lengths[34] == 1);
@@ -855,7 +859,7 @@ static void test_master_extensions(void)
         CHECK(value.content_valid == (length>=3 && type<9 && (type==0 || length==3u+widths[type])));
         CHECK(value.raw.length==length);
     }
-    for (unsigned id = 1; id <= 4; ++id)
+    for (unsigned id = 1; id <= 8; ++id)
     {
         bytes[1] = (uint8_t)id;
         bytes[2] = 0;

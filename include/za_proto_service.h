@@ -35,7 +35,7 @@ typedef struct
 typedef struct
 {
     za_proto_master_t value;
-    uint8_t valid, updated, changed;
+    uint16_t valid, updated, changed;
     uint32_t revision;
     uint32_t age_ms[ZA_PROTO_MASTER_FIELD_COUNT]; /* bits/index follow za_proto_master_t */
 } za_proto_master_snapshot_t;
@@ -114,7 +114,7 @@ typedef struct
     za_proto_canbox_t canbox;
     za_proto_sensor_t sensor;
     za_proto_master_t master;
-    uint8_t master_valid, master_updated, master_changed;
+    uint16_t master_valid, master_updated, master_changed;
     uint32_t master_revision, master_received_at_ms[ZA_PROTO_MASTER_FIELD_COUNT];
     uint8_t sensor_valid, sensor_updated, sensor_changed;
     uint32_t sensor_revision, sensor_received_at_ms;

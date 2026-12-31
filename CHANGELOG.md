@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add tire, oil, oil filter and cabin filter maintenance mileage reports
+  (CMD01 keys 0x26–0x29) and UINT32 parameters (CMD05/KEY05 IDs 0005–0008).
+  Rebuild C consumers with the new vehicle and master structs. Master
+  snapshot masks are now 16 bits, with the original eight bits unchanged.
+
 - Update CMD01/KEY02 gear codes. D1 now uses 0x04, D2 uses 0x05 and L uses
   0x24. D, S, M and L each have ten numbered gears. Rebuild consumers with
   the new constants. Use `za_proto_gear_name` or `NativeCodec.GearName` for labels.

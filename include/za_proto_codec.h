@@ -19,7 +19,7 @@ extern "C" {
 /* CMD01/KEY19, B1.bit5 综合警告灯（黄色） */
 #define ZA_PROTO_WARNING_YELLOW_BYTE 1u
 #define ZA_PROTO_WARNING_YELLOW_MASK 0x20u
-#define ZA_PROTO_VEHICLE_KEY_COUNT 37u
+#define ZA_PROTO_VEHICLE_KEY_COUNT 41u
 #define ZA_PROTO_LEVEL_MAX 1000u /* CMD01/KEY0F */
 #define ZA_PROTO_SPEED_SCALE 10u /* KEY01, KEY1D set speed, KEY24 */
 
@@ -69,7 +69,11 @@ enum
     ZA_PROTO_V_CHARGING,
     ZA_PROTO_V_DAY_NIGHT,
     ZA_PROTO_V_AVERAGE_SPEED,
-    ZA_PROTO_V_DYNAMIC_ENERGY
+    ZA_PROTO_V_DYNAMIC_ENERGY,
+    ZA_PROTO_V_TIRE_MAINTENANCE,
+    ZA_PROTO_V_OIL_MAINTENANCE,
+    ZA_PROTO_V_OIL_FILTER_MAINTENANCE,
+    ZA_PROTO_V_CABIN_FILTER_MAINTENANCE
 };
 enum
 {
@@ -153,7 +157,11 @@ enum
     ZA_PROTO_VALUE_TIRE_SIZE = 1,
     ZA_PROTO_VALUE_REDUCTION_RATIO = 2,
     ZA_PROTO_VALUE_UTC_TIME = 3,
-    ZA_PROTO_VALUE_TOTAL_DISTANCE = 4
+    ZA_PROTO_VALUE_TOTAL_DISTANCE = 4,
+    ZA_PROTO_VALUE_TIRE_MAINTENANCE = 5,
+    ZA_PROTO_VALUE_OIL_MAINTENANCE = 6,
+    ZA_PROTO_VALUE_OIL_FILTER_MAINTENANCE = 7,
+    ZA_PROTO_VALUE_CABIN_FILTER_MAINTENANCE = 8
 };
 enum
 {
@@ -182,12 +190,17 @@ enum
     ZA_PROTO_PROJECTION_ANDROID_AUTO = 2,
     ZA_PROTO_PROJECTION_HICAR = 3
 };
-#define ZA_PROTO_MASTER_FIELD_COUNT 8u
-/* Snapshot bits0..3: KEY01..04; bits4..7: KEY05 value IDs1..4. */
+#define ZA_PROTO_MASTER_VALUE_COUNT 8u
+#define ZA_PROTO_MASTER_FIELD_COUNT (4u + ZA_PROTO_MASTER_VALUE_COUNT)
+/* Snapshot bits0..3: KEY01..04; bits4..11: KEY05 value IDs1..8. */
 #define ZA_PROTO_M_TIRE_SIZE_PRESENT 0x10u
 #define ZA_PROTO_M_REDUCTION_RATIO_PRESENT 0x20u
 #define ZA_PROTO_M_UTC_TIME_PRESENT 0x40u
 #define ZA_PROTO_M_TOTAL_DISTANCE_PRESENT 0x80u
+#define ZA_PROTO_M_TIRE_MAINTENANCE_PRESENT 0x0100u
+#define ZA_PROTO_M_OIL_MAINTENANCE_PRESENT 0x0200u
+#define ZA_PROTO_M_OIL_FILTER_MAINTENANCE_PRESENT 0x0400u
+#define ZA_PROTO_M_CABIN_FILTER_MAINTENANCE_PRESENT 0x0800u
 enum
 {
     ZA_PROTO_CHARGE_IDLE = 0,
@@ -448,6 +461,10 @@ typedef struct
     uint8_t day_night; /* KEY23：0白天，1黑夜，其他值原样保留 */
     uint16_t average_speed_raw; /* KEY24，原始值为平均车速×10，单位及统计周期未定义 */
     uint32_t dynamic_energy; /* KEY25，动态能耗（油耗）×10 */
+    uint32_t tire_maintenance_km;
+    uint32_t oil_maintenance_km;
+    uint32_t oil_filter_maintenance_km;
+    uint32_t cabin_filter_maintenance_km;
     uint8_t lengths[ZA_PROTO_VEHICLE_KEY_COUNT];
     uint32_t trip_energy_b; /* KEY0D，本次能耗 B ×10，仅 lengths[ZA_PROTO_V_TRIP_ENERGY-1] 为 8 时有效 */
 } za_proto_vehicle_t;
@@ -479,7 +496,7 @@ typedef struct
 } za_proto_sensor_t;
 typedef struct
 {
-    uint8_t present; /* bit0..3: KEY01..04; bit4..7: KEY05 IDs1..4 */
+    uint16_t present; /* bit0..3: KEY01..04; bit4..11: KEY05 IDs1..8 */
     uint8_t lengths[ZA_PROTO_MASTER_FIELD_COUNT];
     uint32_t heartbeat_count; /* 主机->MCU，4字节计数，回绕到0 */
     uint32_t heartbeat_interval_ms; /* MCU->主机；0关闭心跳 */
@@ -487,9 +504,13 @@ typedef struct
     uint8_t function_switches[8]; /* 64位，保留位按原始数据保留 */
     uint16_t tire_size_tenths_inch; /* ID0001，UINT16，英寸x10 */
     uint16_t reduction_ratio_tenths; /* ID0002，UINT16，减速比x10 */
-    uint8_t value_types[4]; /* 按 KEY05 识别码减 1 索引，保存实际收到的类型 */
+    uint8_t value_types[ZA_PROTO_MASTER_VALUE_COUNT]; /* 按 KEY05 识别码减 1 索引，保存实际收到的类型 */
     uint32_t utc_time; /* ID0003，UINT32，UTC 时间原始值，起点及单位未定义 */
     uint32_t total_distance; /* ID0004，UINT32，总里程原始值，单位及倍率未定义 */
+    uint32_t tire_maintenance_km;
+    uint32_t oil_maintenance_km;
+    uint32_t oil_filter_maintenance_km;
+    uint32_t cabin_filter_maintenance_km;
 } za_proto_master_t;
 
 /* Borrowed KEY05 view; bytes/text have no assumed encoding or NUL terminator. */

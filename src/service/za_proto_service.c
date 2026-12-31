@@ -18,7 +18,9 @@ static const field_t fields[ZA_PROTO_VEHICLE_KEY_COUNT] =
     FIELD(outside_temperature_raw,2), FIELD(main_battery_voltage_mv,4),
     FIELD(main_battery_current_raw,4), {0,0,ZA_PROTO_FAULT_CODE_LENGTH},
     {0,0,9}, /* Charging members are decoded separately, without packed structs. */
-    FIELD(day_night,1), FIELD(average_speed_raw,2), FIELD(dynamic_energy,4)
+    FIELD(day_night,1), FIELD(average_speed_raw,2), FIELD(dynamic_energy,4),
+    FIELD(tire_maintenance_km,4), FIELD(oil_maintenance_km,4),
+    FIELD(oil_filter_maintenance_km,4), FIELD(cabin_filter_maintenance_km,4)
 };
 #undef FIELD
 
@@ -118,33 +120,37 @@ static void merge_vehicle(za_proto_service_t *s, const za_proto_frame_t *frame)
 static void merge_master(za_proto_service_t *s, const za_proto_frame_t *frame)
 {
     za_proto_master_t delta;
-    static const size_t offsets[] = {
-        offsetof(za_proto_master_t, heartbeat_count), offsetof(za_proto_master_t, heartbeat_interval_ms),
-        offsetof(za_proto_master_t, system_started), offsetof(za_proto_master_t, function_switches),
-        offsetof(za_proto_master_t, tire_size_tenths_inch), offsetof(za_proto_master_t, reduction_ratio_tenths),
-        offsetof(za_proto_master_t, utc_time), offsetof(za_proto_master_t, total_distance)};
-    static const uint8_t sizes[] = {4,4,1,8,2,2,4,4};
-    static const uint8_t types[] = {ZA_PROTO_VALUE_U16, ZA_PROTO_VALUE_U16, ZA_PROTO_VALUE_U32, ZA_PROTO_VALUE_U32};
+    /* Keep each field's storage and expected KEY05 type together in snapshot bit order. */
+#define MASTER_FIELD(member, type) {offsetof(za_proto_master_t, member), sizeof(((za_proto_master_t *)0)->member), type}
+    static const struct { size_t offset, size; uint8_t type; } members[ZA_PROTO_MASTER_FIELD_COUNT] = {
+        MASTER_FIELD(heartbeat_count, 0), MASTER_FIELD(heartbeat_interval_ms, 0),
+        MASTER_FIELD(system_started, 0), MASTER_FIELD(function_switches, 0),
+        MASTER_FIELD(tire_size_tenths_inch, ZA_PROTO_VALUE_U16), MASTER_FIELD(reduction_ratio_tenths, ZA_PROTO_VALUE_U16),
+        MASTER_FIELD(utc_time, ZA_PROTO_VALUE_U32), MASTER_FIELD(total_distance, ZA_PROTO_VALUE_U32),
+        MASTER_FIELD(tire_maintenance_km, ZA_PROTO_VALUE_U32), MASTER_FIELD(oil_maintenance_km, ZA_PROTO_VALUE_U32),
+        MASTER_FIELD(oil_filter_maintenance_km, ZA_PROTO_VALUE_U32), MASTER_FIELD(cabin_filter_maintenance_km, ZA_PROTO_VALUE_U32)
+    };
+#undef MASTER_FIELD
     unsigned i;
     if (za_proto_master_decode(frame, &delta) != ZA_PROTO_OK) { return; }
     s->master_updated = delta.present;
     s->master_changed = 0;
     for (i = 0; i < ZA_PROTO_MASTER_FIELD_COUNT; ++i)
     {
-        uint8_t bit = (uint8_t)(1u << i);
-        uint8_t *previous = (uint8_t *)&s->master + offsets[i];
-        const uint8_t *value = (const uint8_t *)&delta + offsets[i];
-        unsigned width = sizes[i] + (i >= 4u ? 3u : 0u); /* KEY05 includes type and ID. */
+        uint16_t bit = (uint16_t)(1u << i);
+        uint8_t *previous = (uint8_t *)&s->master + members[i].offset;
+        const uint8_t *value = (const uint8_t *)&delta + members[i].offset;
+        size_t width = members[i].size + (i >= 4u ? 3u : 0u); /* KEY05 includes type and ID. */
         if (!(delta.present & bit)) { continue; }
         if (!(s->master.present & bit) || s->master.lengths[i] != delta.lengths[i] ||
-            memcmp(previous, value, sizes[i]) ||
+            memcmp(previous, value, members[i].size) ||
             (i >= 4u && s->master.value_types[i-4u] != delta.value_types[i-4u])) { s->master_changed |= bit; }
-        memcpy(previous, value, sizes[i]);
+        memcpy(previous, value, members[i].size);
         if (i >= 4u) { s->master.value_types[i-4u] = delta.value_types[i-4u]; }
         s->master.lengths[i] = delta.lengths[i];
         s->master_received_at_ms[i] = s->now_ms;
-        if (delta.lengths[i] == width && (i < 4u || delta.value_types[i-4u] == types[i-4u])) { s->master_valid |= bit; }
-        else { s->master_valid &= (uint8_t)~bit; }
+        if (delta.lengths[i] == width && (i < 4u || delta.value_types[i-4u] == members[i].type)) { s->master_valid |= bit; }
+        else { s->master_valid &= (uint16_t)~bit; }
     }
     s->master.present |= delta.present;
     if (delta.present) { ++s->master_revision; }

@@ -578,6 +578,50 @@ static void master_extensions(void)
     puts("PASS CMD05 switches, typed values, trip clear/display, event ordering and invalid widths");
 }
 
+static void maintenance_mileage(void)
+{
+    fixture_t f;
+    za_proto_vehicle_snapshot_t v;
+    za_proto_master_snapshot_t s;
+    const uint8_t report[] = {0x26,4,0x88,0x13,0,0, 0x27,4,0,0,0,0,
+        0x28,4,0,0,0,0x80, 0x29,4,0xff,0xff,0xff,0xff};
+    const uint8_t short_report[] = {0x27,2,1,0};
+    const uint8_t settings[] = {5,7,6,4,0,42,0,0,0, 5,7,6,5,0,0,0,0,0, 5,7,6,6,0,0x10,0x27,0,0,
+        5,7,6,7,0,0xff,0xff,0xff,0xff, 5,7,6,8,0,0,0,0,0x80};
+    const uint8_t repeated[] = {5,7,6,8,0,10,0,0,0, 5,7,6,8,0,20,0,0,0};
+    const uint8_t invalid[] = {5,7,5,4,0,1,0,0,0, 5,7,5,5,0,0,0,0,0, 5,5,6,7,0,1,0};
+    const uint64_t reported = ZA_PROTO_V_PRESENT(ZA_PROTO_V_TIRE_MAINTENANCE) |
+        ZA_PROTO_V_PRESENT(ZA_PROTO_V_OIL_MAINTENANCE) | ZA_PROTO_V_PRESENT(ZA_PROTO_V_OIL_FILTER_MAINTENANCE) |
+        ZA_PROTO_V_PRESENT(ZA_PROTO_V_CABIN_FILTER_MAINTENANCE);
+    const uint16_t configured = ZA_PROTO_M_TOTAL_DISTANCE_PRESENT | ZA_PROTO_M_TIRE_MAINTENANCE_PRESENT |
+        ZA_PROTO_M_OIL_MAINTENANCE_PRESENT | ZA_PROTO_M_OIL_FILTER_MAINTENANCE_PRESENT | ZA_PROTO_M_CABIN_FILTER_MAINTENANCE_PRESENT;
+    init(&f,0);
+    feed(&f,1,report,sizeof(report),10);
+    assert(za_proto_service_get_vehicle(&f.service,&v)==ZA_PROTO_OK);
+    assert(v.valid==reported && v.updated==reported && v.changed==reported);
+    assert(v.value.tire_maintenance_km==5000 && v.value.oil_maintenance_km==0 &&
+        v.value.oil_filter_maintenance_km==UINT32_C(0x80000000) && v.value.cabin_filter_maintenance_km==UINT32_MAX);
+    feed(&f,5,settings,sizeof(settings),20);
+    assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK);
+    assert(s.valid==configured && s.updated==configured && s.changed==configured && s.value.present==configured);
+    assert(s.value.total_distance==42 && s.value.tire_maintenance_km==0 && s.value.oil_maintenance_km==10000 &&
+        s.value.oil_filter_maintenance_km==UINT32_MAX && s.value.cabin_filter_maintenance_km==UINT32_C(0x80000000));
+    feed(&f,5,repeated,sizeof(repeated),30);
+    assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK);
+    assert(s.valid==configured && s.updated==ZA_PROTO_M_CABIN_FILTER_MAINTENANCE_PRESENT && s.changed==s.updated);
+    assert(s.value.cabin_filter_maintenance_km==20 && s.age_ms[11]==0 && s.age_ms[9]==10);
+    feed(&f,5,invalid,sizeof(invalid),40);
+    assert(za_proto_service_get_master(&f.service,&s)==ZA_PROTO_OK);
+    assert(s.valid==(ZA_PROTO_M_OIL_MAINTENANCE_PRESENT | ZA_PROTO_M_CABIN_FILTER_MAINTENANCE_PRESENT));
+    assert(s.value.value_types[4]==ZA_PROTO_VALUE_I32 && s.value.lengths[10]==5);
+    assert(s.value.oil_maintenance_km==10000 && s.age_ms[9]==20);
+    assert(za_proto_service_get_vehicle(&f.service,&v)==ZA_PROTO_OK && v.value.oil_maintenance_km==0 && v.valid==reported);
+    feed(&f,1,short_report,sizeof(short_report),70);
+    assert(za_proto_service_get_vehicle(&f.service,&v)==ZA_PROTO_OK);
+    assert(v.valid==(reported & ~ZA_PROTO_V_PRESENT(ZA_PROTO_V_OIL_MAINTENANCE)) && v.age_ms[40]==60);
+    puts("PASS maintenance mileage: CMD01/CMD05 isolation, high bits and invalid data");
+}
+
 static void master_time_and_distance(void)
 {
     fixture_t f;
@@ -625,6 +669,7 @@ static void master_time_and_distance(void)
 
 int main(void)
 {
+    maintenance_mileage();
     master_time_and_distance();
     gears_and_yellow_warning();
     states(); charging_and_sensor(); trip_and_energy(); trip_energy_ab(); average_speed(); master_and_day_night(); master_extensions(); sub_mcu_versions(); events(); transmission(); timeout_and_metadata();

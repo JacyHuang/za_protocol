@@ -58,6 +58,7 @@ static void check_heartbeat(void)
     const uint8_t tire[] = {ZA_PROTO_VALUE_U16, ZA_PROTO_VALUE_TIRE_SIZE, 0, 185, 0};
     const uint8_t utc[] = {6,3,0,0x78,0x56,0x34,0x12};
     const uint8_t distance[] = {6,4,0,0xff,0xff,0xff,0xff};
+    const uint8_t maintenance[] = {6,5,0,0x88,0x13,0,0};
     const za_proto_service_config_t config = {
         .rx_buffer = rx, .rx_capacity = sizeof(rx),
         .tx_buffer = tx, .tx_capacity = sizeof(tx),
@@ -120,6 +121,9 @@ static void check_heartbeat(void)
     item = za_proto_master_u32_item(value, ZA_PROTO_VALUE_TOTAL_DISTANCE, UINT32_MAX);
     assert(za_proto_service_send_items(&service, ZA_PROTO_CMD_MASTER, &item, 1) == ZA_PROTO_OK);
     check_master(&f, ZA_PROTO_M_VALUE, distance, sizeof(distance));
+    item = za_proto_master_u32_item(value, ZA_PROTO_VALUE_TIRE_MAINTENANCE, 5000);
+    assert(za_proto_service_send_items(&service, ZA_PROTO_CMD_MASTER, &item, 1) == ZA_PROTO_OK);
+    check_master(&f, ZA_PROTO_M_VALUE, maintenance, sizeof(maintenance));
 }
 
 static int read_image(void *user, uint32_t offset, uint8_t *data, size_t length)

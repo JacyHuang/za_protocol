@@ -7,7 +7,7 @@
 ## 协议文档
 
 **完整协议见根目录 [PROTOCOL.md](PROTOCOL.md)。** 内容从用户提供的 DOCX 整理，
-保留帧结构、37 项车辆 KEY、40 位位图、按键事件、MCU 升级、CANBox、传感器和主控通知，
+保留帧结构、41 项车辆 KEY、40 位位图、按键事件、MCU 升级、CANBox、传感器和主控通知，
 包含源文档 SHA-256。协议来源与兼容约定见 [protocol/SOURCE.md](protocol/SOURCE.md)。
 
 帧结构：`5A 4F | ID8 | CMD8 | ENC8 | LEN16LE | {KEY8 LEN8 VALUE} | CRC16LE`。
@@ -188,6 +188,11 @@ if (za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_LEVEL)) {
 ```
 
 预估可行驶里程 `range`（KEY0E）和动态能耗 `dynamic_energy`（KEY25）均按原始值除以 10 显示。
+
+KEY26～29 分别上报轮胎、机油、机油滤清器和空调格保养公里数。库按与下表 KEY05 参数一致的 `uint32_t` 读取 4 字节小端原值。
+例如，`za_proto_vehicle_field_ok(&snapshot, ZA_PROTO_V_OIL_MAINTENANCE)` 返回真时，读取 `snapshot.value.oil_maintenance_km`。
+四项车辆字段与主控参数同名，快照各自独立。业务层决定如何计算保养提醒。
+
 使用 `za_proto_vehicle_decode` 直接读取时，先检查 KEY0F 的存在位、长度为 2 且 `level <= ZA_PROTO_LEVEL_MAX`。
 例如 `0F 02 52 03` 为 850，`0F 02 00 00` 为有效零值。旧的单字节上报会使快照中该字段失效。
 
@@ -255,6 +260,10 @@ CMD05/KEY04是8字节功能开关，`master.value.function_switches`保留完整
 | 0002 减速比 | UINT16 | `reduction_ratio_tenths`（×10） | `ZA_PROTO_M_REDUCTION_RATIO_PRESENT` | 5 |
 | 0003 UTC 时间 | UINT32 | `utc_time` | `ZA_PROTO_M_UTC_TIME_PRESENT` | 6 |
 | 0004 总里程 | UINT32 | `total_distance` | `ZA_PROTO_M_TOTAL_DISTANCE_PRESENT` | 7 |
+| 0005 轮胎保养公里数 | UINT32 | `tire_maintenance_km` | `ZA_PROTO_M_TIRE_MAINTENANCE_PRESENT` | 8 |
+| 0006 机油保养公里数 | UINT32 | `oil_maintenance_km` | `ZA_PROTO_M_OIL_MAINTENANCE_PRESENT` | 9 |
+| 0007 机油滤清器保养公里数 | UINT32 | `oil_filter_maintenance_km` | `ZA_PROTO_M_OIL_FILTER_MAINTENANCE_PRESENT` | 10 |
+| 0008 空调格保养公里数 | UINT32 | `cabin_filter_maintenance_km` | `ZA_PROTO_M_CABIN_FILTER_MAINTENANCE_PRESENT` | 11 |
 
 主机可通过 `za_proto_master_app.h` 一次发送两项参数，以下数值均为原始整数。
 
@@ -270,7 +279,9 @@ za_proto_result_t result = za_proto_service_send_items(&service, ZA_PROTO_CMD_MA
 接收端通过 `za_proto_service_get_master` 读取快照。用 `master.valid & ZA_PROTO_M_UTC_TIME_PRESENT` 判断 UTC 时间有效，检查当前帧时再与 `master.updated` 按位相与。
 同一识别码取帧内最后一次上报。错误类型或长度只清除该参数的有效位。
 UTC 时间和总里程按原始整数保存。CMD01/KEY0A 的车辆里程和 CMD05/KEY05 的主控里程分别存储。
-升级至 0.17.0 时，主控快照和服务结构已扩展，C 调用方须与库一起重新编译。
+
+下发机油保养 10000 km 可使用 `za_proto_master_u32_item(payload, ZA_PROTO_VALUE_OIL_MAINTENANCE, 10000u)`，其中 `payload` 为 7 字节缓冲区。
+主控的 `present`、`valid`、`updated` 和 `changed` 扩为 16 位，低 8 位含义不变。车辆和主控结构均有扩展，C 调用方须与库一起重新编译。
 
 其它识别码可在 `on_frame` 中遍历，使用 `za_proto_master_value_decode` 取得借用视图。
 先检查 `content_valid`，文本和原始字节按实际长度使用。INT64/UINT64 始终为 8 字节。
